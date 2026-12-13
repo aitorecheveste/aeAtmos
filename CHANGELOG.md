@@ -11,3 +11,4 @@ First release.
 - Preview and Final quality, background simulation with progress, farm export.
 - Settings from a shot description through an AI assistant (`docs/aeAtmos_LLM_Settings.md`).
 - One installer for Mac (Apple Silicon), Windows x64 and Linux.
+- Showcase Nuke script with the ten presets and the AI settings guide included in the installer ZIP.

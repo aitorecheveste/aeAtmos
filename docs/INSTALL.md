@@ -18,3 +18,8 @@ The installer sets up a private Python 3.11 environment with PyTorch, NumPy and 
 The simulation runs on the GPU: Metal on Apple Silicon, CUDA on Windows and Linux with an NVIDIA card and an up-to-date driver. Without an NVIDIA GPU it runs on the CPU, much more slowly.
 
 For scripted installations, run the launcher with `--yes --nuke-dir "/path/to/.nuke"` and, optionally, `--data-dir "/path/to/dependencies"` and `--python "/path/to/python3.11"`. The installer creates an isolated environment even when a base interpreter is supplied.
+
+## Also in this package
+
+- **`Showcase/aeAtmos_Showcase.nk`:** the ten presets set up side by side, each with its scene, camera and lights, next to a reference render of the result. The caches are not included: open the script after installing, select a preset's aeAtmos node and click **Simulate**. Caches are written to `Showcase/aeAtmos_cache`.
+- **`aeAtmos_LLM_Settings.md`:** give this file to an AI assistant together with a description of your shot. It returns a short Python block that sets the controls of the selected aeAtmos node in Nuke's Script Editor.

@@ -13,7 +13,7 @@ import tempfile
 
 FILES = {"README.md", "LICENSE.md", "CHANGELOG.md", ".gitignore", ".gitattributes",
          "Install aeAtmos (Mac).command", "Install aeAtmos (Windows).bat", "Install aeAtmos (Linux).sh"}
-DIRECTORIES = {"Atmos", "installer", "docs", "hooks"}
+DIRECTORIES = {"Atmos", "installer", "docs", "examples", "hooks"}
 PRIVATE = re.compile(r"(?im)(?:^|[\s{,])['\"]?access['\"]?\s*:\s*['\"]?private(?:['\"]|\s|[,}]|$)")
 PERSONAL_PATH = re.compile(r"(?:/Users/|/home/)[A-Za-z0-9_.-]+/|[A-Z]:[\\/](?:Users|backup)[\\/]", re.I)
 

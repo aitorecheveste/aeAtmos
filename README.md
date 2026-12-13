@@ -79,6 +79,7 @@ Work in **Preview** quality and switch to **Final** in **Setup** for delivery. M
 | `Atmos/presets/` | Preset definitions |
 | `installer/` and the three launchers | Cross-platform installer |
 | `docs/` | Installation, user guide and AI settings |
+| `examples/showcase/` | The ten presets set up in one Nuke script (reference videos only in the release ZIP) |
 | `hooks/` | Publication guard for this repository |
 
 ## Licence
