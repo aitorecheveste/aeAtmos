@@ -39,6 +39,7 @@ KERNEL_PATH = os.path.join(PROJECT_ROOT, "blink", "aeAtmos_render_v3.blink")
 LIGHT_VOLUME_PATH = os.path.join(PROJECT_ROOT, "blink", "aeAtmos_lightvolume.blink")
 LIGHT_KERNEL = "aeAtmosLightVolume"
 NOISE_PATH = os.path.join(PROJECT_ROOT, "nuke", "resources", "aeatmos_noise_atlas.exr")
+NOISE_FILE = "[python __import__('aeatmos_nuke').NOISE_PATH]"
 KERNEL = "aeAtmosRender"
 NO_HANDLES = 0x8000
 CACHE_LAYERS = ("state", "advect", "scene", "curtain")
@@ -154,6 +155,15 @@ def add_about_knobs(group):
         group.addKnob(knob)
 
 
+def repair_noise_paths():
+    for group in nuke.allNodes("Group", recurseGroups=True):
+        if "atmos_signature" not in group.knobs():
+            continue
+        noise = group.node("noise")
+        if noise is not None and noise["file"].value() != NOISE_FILE:
+            noise["file"].setValue(NOISE_FILE)
+
+
 def create_aeatmos():
     _register_layers()
     group = nuke.nodes.Group(name=f"{DISPLAY_NAME}1")
@@ -208,7 +218,7 @@ def create_aeatmos():
         cache_read = nuke.nodes.Read(name="cache")
         slab = nuke.nodes.Read(name="slab")
         fine = nuke.nodes.Read(name="fine")
-        noise = nuke.nodes.Read(name="noise", file=NOISE_PATH)
+        noise = nuke.nodes.Read(name="noise", file=NOISE_FILE)
         params = dict(DEFAULT_LOOK)
         params.update(DEFAULT_SLAB_LOOK)
         params.pop("density")
