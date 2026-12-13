@@ -1,0 +1,57 @@
+{
+  "label": "Stage Low Fog",
+  "label_es": "Niebla de escenario",
+  "description": "A low-fog machine along the back pushes a creamy, even layer about 10 cm deep across the floor.",
+  "slab": {
+    "voxel_size": 0.0125,
+    "cfl": 0.5,
+    "density_limiter": "superbee",
+    "thermal": true,
+    "thinning": 0.0,
+    "upres": 2,
+    "upres_turbulence": 1.5,
+    "upres_scale": 0.15,
+    "height": 0.35,
+    "buoyancy": 2.5,
+    "vorticity_confinement": 0.2,
+    "turbulence": 0.3,
+    "turbulence_scale": 0.3,
+    "turbulence_max_speed": 0.12,
+    "warming_rate": 0.03,
+    "dew_point": 0.12,
+    "evaporation_rate": 0.8,
+    "dissipation": 0.01,
+    "emitter_height": 0.08,
+    "upres_height": 0.22
+  },
+  "emitters": [
+    {
+      "kind": "line",
+      "position": [
+        -0.9,
+        -0.95
+      ],
+      "line_end": [
+        0.9,
+        -0.95
+      ],
+      "radius": 0.06,
+      "flow_rate": 0.06,
+      "velocity": [
+        0.0,
+        0.3
+      ],
+      "profile": "flat"
+    }
+  ],
+  "look": {
+    "density": 45.0,
+    "smokeThreshold": 0.22,
+    "smokeSharpness": 1.4,
+    "smokeCalm": 0.8,
+    "smokeCalmSpeed": 0.3,
+    "smokeFlatten": 4.0,
+    "smokeScale": 1.4,
+    "lightIntensity": 8.5
+  }
+}

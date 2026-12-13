@@ -1,0 +1,64 @@
+{
+  "lightDir": [
+    -0.65,
+    0.7,
+    -0.3
+  ],
+  "setLightIntensity": 1.0,
+  "setAmbient": 0.05,
+  "setGain": 0.12,
+  "backgroundColour": [
+    0.006,
+    0.008,
+    0.012,
+    1.0
+  ],
+  "kernel": {
+    "lightIntensity": 9.0,
+    "ambientIntensity": 0.35,
+    "density": 12.0,
+    "stepSize": 0.006,
+    "maxSteps": 1400,
+    "slabTop": 1.5,
+    "skyColour": [
+      0.32,
+      0.4,
+      0.55
+    ],
+    "lightColour": [
+      0.96,
+      0.97,
+      1.0
+    ],
+    "phaseForward": 0.55,
+    "groundColour": [
+      0.03,
+      0.03,
+      0.035
+    ],
+    "msContribution": 0.55
+  },
+  "slabKernel": {
+    "density": 50.0,
+    "slabErosion": 0.0,
+    "slabWarp": 0.03,
+    "filamentAmount": 0.0,
+    "floorShadow": 0.6,
+    "floorBounce": 0.15,
+    "smokeAmount": 1.0,
+    "smokeScale": 1.2,
+    "smokeThreshold": 0.35,
+    "smokeSharpness": 2.0,
+    "smokeGamma": 1.0,
+    "smokeCoreLow": 0.6,
+    "smokeCoreHigh": 1.0,
+    "smokeCoreSolidity": 0.35,
+    "floorEffectHeight": 0.3,
+    "depthSoftness": 0.02,
+    "shadowSoftness": 0.05,
+    "smokeFlatten": 3.5,
+    "smokeCalm": 0.6,
+    "smokeCalmSpeed": 0.35
+  },
+  "depthErode": 0
+}

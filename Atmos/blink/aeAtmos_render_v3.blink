@@ -1,0 +1,1021 @@
+// aeAtmos_render_v3.blink
+// Reconstructs a 3D fog volume from the 2.5D aeAtmos sim cache and raymarches it.
+// Inputs: depth (defines output format; scene depth in .r), state/advect/scene (sim cache layers
+// shuffled to rgba), noise (tileable Perlin-Worley atlas from `aeatmos noise-atlas`).
+// World is Y-up; the cache covers domainOrigin .. domainOrigin + domainSize on XZ (pixel y = world Z).
+
+kernel aeAtmosRender : ImageComputationKernel<ePixelWise>
+{
+  Image<eRead, eAccessRandom, eEdgeClamped> depth;
+  Image<eRead, eAccessRandom, eEdgeClamped> state;
+  Image<eRead, eAccessRandom, eEdgeClamped> advect;
+  Image<eRead, eAccessRandom, eEdgeClamped> scene;
+  Image<eRead, eAccessRandom, eEdgeClamped> curtain;
+  Image<eRead, eAccessRandom, eEdgeClamped> slab;
+  Image<eRead, eAccessRandom, eEdgeClamped> noise;
+  Image<eRead, eAccessRandom, eEdgeClamped> lightVolume;
+  Image<eRead, eAccessRandom, eEdgeClamped> slabFine;
+  Image<eWrite> dst;
+
+  param:
+    float camMatrix[16];
+    float camFocal;
+    float camHaperture;
+    float2 domainOrigin;
+    float2 domainSize;
+    float time;
+    int frame;
+    float3 lightDir;
+    float3 lightColour;
+    float lightIntensity;
+    float3 skyColour;
+    float3 groundColour;
+    float ambientIntensity;
+    float density;
+    float albedo;
+    float heightScale;
+    float interfaceAmount;
+    float interfaceScale;
+    float detailScale;
+    float erosion;
+    float wispiness;
+    float coreFraction;
+    float billowAmount;
+    float edgeSoftness;
+    float thicknessCap;
+    float translucency;
+    float wispReach;
+    float looseWisps;
+    float tongueAmount;
+    float curtainAmount;
+    float curtainStretch;
+    float curtainFallSpeed;
+    float noiseDrift;
+    float phaseForward;
+    float phaseBackward;
+    float phaseBlend;
+    int msOctaves;
+    float msAttenuation;
+    float msContribution;
+    float msEccentricity;
+    float stepSize;
+    int maxSteps;
+    int lightSteps;
+    int detailedLightSteps;
+    float slabBottom;
+    float slabTop;
+    int depthMode;
+    int aovMode;
+    int noiseSize;
+    int noiseColumns;
+    int volumeMode;
+    float slabVoxel;
+    int slabSizeY;
+    int slabSizeZ;
+    int slabSizeX;
+    int slabColumns;
+    float slabErosion;
+    float slabWarp;
+    float filamentAmount;
+    float filamentScale;
+    float floorShadow;
+    float floorBounce;
+    float floorEffectHeight;
+    float smokeAmount;
+    float smokeScale;
+    float smokeThreshold;
+    float smokeSharpness;
+    float smokeGamma;
+    float smokeCoreLow;
+    float smokeCoreHigh;
+    float smokeCoreSolidity;
+    int useLightVolume;
+    int phaseModel;
+    float dropletDiameter;
+    float phaseClamp;
+    float fps;
+    float depthSoftness;
+    float smokeFlatten;
+    float smokeVariation;
+    float smokeCalm;
+    float smokeCalmSpeed;
+    int useFine;
+    float fineVoxel;
+    int fineSizeY;
+    int fineSizeZ;
+    int fineSizeX;
+    int fineColumns;
+    float shadowSoftness;
+    int windowLight;
+    float3 windowCentre;
+    float3 windowNormal;
+    float2 windowSize;
+    float windowMullion;
+    float windowSoftness;
+    float windowRoom;
+    int skipEmpty;
+    int skipBlock;
+    int spotCount;
+    int spotSteps;
+    float depthScale;
+    float3 spot1Position;
+    float3 spot1Direction;
+    float spot1Angle;
+    float spot1Softness;
+    float3 spot1Colour;
+    float spot1Intensity;
+    float3 spot2Position;
+    float3 spot2Direction;
+    float spot2Angle;
+    float spot2Softness;
+    float3 spot2Colour;
+    float spot2Intensity;
+
+  local:
+    float3 camPos;
+    float3 camRight;
+    float3 camUp;
+    float3 camForward;
+    float tanHalfFovX;
+    float tanHalfFovY;
+    float3 towardsLight;
+    float cacheWidth;
+    float cacheHeight;
+    float noiseTile;
+    float cellX;
+    float cellZ;
+
+  void define()
+  {
+    defineParam(camFocal, "camFocal", 35.0f);
+    defineParam(camHaperture, "camHaperture", 24.576f);
+    defineParam(domainOrigin, "domainOrigin", float2(-2.0f, -2.0f));
+    defineParam(domainSize, "domainSize", float2(4.0f, 4.0f));
+    defineParam(lightDir, "lightDir", float3(-0.5f, 0.6f, 0.4f));
+    defineParam(lightColour, "lightColour", float3(1.0f, 0.97f, 0.92f));
+    defineParam(lightIntensity, "lightIntensity", 6.0f);
+    defineParam(skyColour, "skyColour", float3(0.55f, 0.62f, 0.75f));
+    defineParam(groundColour, "groundColour", float3(0.12f, 0.11f, 0.10f));
+    defineParam(ambientIntensity, "ambientIntensity", 1.0f);
+    defineParam(density, "density", 25.0f);
+    defineParam(albedo, "albedo", 0.98f);
+    defineParam(heightScale, "heightScale", 3.0f);
+    defineParam(interfaceAmount, "interfaceAmount", 0.6f);
+    defineParam(interfaceScale, "interfaceScale", 0.9f);
+    defineParam(detailScale, "detailScale", 0.6f);
+    defineParam(erosion, "erosion", 0.6f);
+    defineParam(wispiness, "wispiness", 0.8f);
+    defineParam(coreFraction, "coreFraction", 0.55f);
+    defineParam(billowAmount, "billowAmount", 0.45f);
+    defineParam(edgeSoftness, "edgeSoftness", 0.02f);
+    defineParam(thicknessCap, "thicknessCap", 0.05f);
+    defineParam(translucency, "translucency", 0.5f);
+    defineParam(wispReach, "wispReach", 0.6f);
+    defineParam(looseWisps, "looseWisps", 0.35f);
+    defineParam(tongueAmount, "tongueAmount", 0.9f);
+    defineParam(curtainAmount, "curtainAmount", 0.8f);
+    defineParam(curtainStretch, "curtainStretch", 1.6f);
+    defineParam(curtainFallSpeed, "curtainFallSpeed", 0.15f);
+    defineParam(noiseDrift, "noiseDrift", 0.03f);
+    defineParam(phaseForward, "phaseForward", 0.6f);
+    defineParam(phaseBackward, "phaseBackward", -0.2f);
+    defineParam(phaseBlend, "phaseBlend", 0.7f);
+    defineParam(msOctaves, "msOctaves", 4);
+    defineParam(msAttenuation, "msAttenuation", 0.5f);
+    defineParam(msContribution, "msContribution", 0.6f);
+    defineParam(msEccentricity, "msEccentricity", 0.5f);
+    defineParam(stepSize, "stepSize", 0.006f);
+    defineParam(maxSteps, "maxSteps", 1400);
+    defineParam(lightSteps, "lightSteps", 8);
+    defineParam(detailedLightSteps, "detailedLightSteps", 3);
+    defineParam(slabBottom, "slabBottom", -0.01f);
+    defineParam(slabTop, "slabTop", 1.5f);
+    defineParam(depthMode, "depthMode", 0);
+    defineParam(noiseSize, "noiseSize", 128);
+    defineParam(noiseColumns, "noiseColumns", 16);
+    defineParam(volumeMode, "volumeMode", 0);
+    defineParam(slabVoxel, "slabVoxel", 0.025f);
+    defineParam(slabSizeY, "slabSizeY", 24);
+    defineParam(slabSizeZ, "slabSizeZ", 240);
+    defineParam(slabSizeX, "slabSizeX", 240);
+    defineParam(slabColumns, "slabColumns", 8);
+    defineParam(slabErosion, "slabErosion", 0.15f);
+    defineParam(slabWarp, "slabWarp", 0.0f);
+    defineParam(filamentAmount, "filamentAmount", 0.0f);
+    defineParam(filamentScale, "filamentScale", 0.35f);
+    defineParam(floorShadow, "floorShadow", 0.0f);
+    defineParam(floorBounce, "floorBounce", 0.0f);
+    defineParam(floorEffectHeight, "floorEffectHeight", 0.5f);
+    defineParam(smokeAmount, "smokeAmount", 0.0f);
+    defineParam(smokeScale, "smokeScale", 0.35f);
+    defineParam(smokeThreshold, "smokeThreshold", 0.35f);
+    defineParam(smokeSharpness, "smokeSharpness", 1.5f);
+    defineParam(smokeGamma, "smokeGamma", 1.3f);
+    defineParam(smokeCoreLow, "smokeCoreLow", 0.4f);
+    defineParam(smokeCoreHigh, "smokeCoreHigh", 0.9f);
+    defineParam(smokeCoreSolidity, "smokeCoreSolidity", 0.5f);
+    defineParam(useLightVolume, "useLightVolume", 0);
+    defineParam(phaseModel, "phaseModel", 0);
+    defineParam(dropletDiameter, "dropletDiameter", 12.0f);
+    defineParam(phaseClamp, "phaseClamp", 40.0f);
+    defineParam(fps, "fps", 24.0f);
+    defineParam(depthSoftness, "depthSoftness", 0.0f);
+    defineParam(smokeFlatten, "smokeFlatten", 1.0f);
+    defineParam(smokeVariation, "smokeVariation", 0.0f);
+    defineParam(smokeCalm, "smokeCalm", 0.0f);
+    defineParam(smokeCalmSpeed, "smokeCalmSpeed", 0.35f);
+    defineParam(useFine, "useFine", 0);
+    defineParam(fineVoxel, "fineVoxel", 0.00625f);
+    defineParam(fineSizeY, "fineSizeY", 40);
+    defineParam(fineSizeZ, "fineSizeZ", 480);
+    defineParam(fineSizeX, "fineSizeX", 480);
+    defineParam(fineColumns, "fineColumns", 8);
+    defineParam(shadowSoftness, "shadowSoftness", 0.04f);
+    defineParam(windowLight, "windowLight", 0);
+    defineParam(windowCentre, "windowCentre", float3(0.0f, 1.5f, -1.2f));
+    defineParam(windowNormal, "windowNormal", float3(0.0f, 0.0f, 1.0f));
+    defineParam(windowSize, "windowSize", float2(0.5f, 0.6f));
+    defineParam(windowMullion, "windowMullion", 0.0f);
+    defineParam(windowSoftness, "windowSoftness", 0.01f);
+    defineParam(windowRoom, "windowRoom", 0.15f);
+    defineParam(skipEmpty, "skipEmpty", 0);
+    defineParam(skipBlock, "skipBlock", 8);
+    defineParam(spotCount, "spotCount", 0);
+    defineParam(depthScale, "depthScale", 1.0f);
+    defineParam(spotSteps, "spotSteps", 8);
+    defineParam(spot1Position, "spot1Position", float3(0.5f, 1.5f, 1.0f));
+    defineParam(spot1Direction, "spot1Direction", float3(-0.5f, -1.5f, -1.0f));
+    defineParam(spot1Angle, "spot1Angle", 20.0f);
+    defineParam(spot1Softness, "spot1Softness", 0.2f);
+    defineParam(spot1Colour, "spot1Colour", float3(1.0f, 0.95f, 0.85f));
+    defineParam(spot1Intensity, "spot1Intensity", 40.0f);
+    defineParam(spot2Position, "spot2Position", float3(-0.5f, 1.5f, 1.0f));
+    defineParam(spot2Direction, "spot2Direction", float3(0.5f, -1.5f, -1.0f));
+    defineParam(spot2Angle, "spot2Angle", 20.0f);
+    defineParam(spot2Softness, "spot2Softness", 0.2f);
+    defineParam(spot2Colour, "spot2Colour", float3(1.0f, 0.95f, 0.85f));
+    defineParam(spot2Intensity, "spot2Intensity", 40.0f);
+  }
+
+  void init()
+  {
+    camPos = float3(camMatrix[3], camMatrix[7], camMatrix[11]);
+    camRight = normalize(float3(camMatrix[0], camMatrix[4], camMatrix[8]));
+    camUp = normalize(float3(camMatrix[1], camMatrix[5], camMatrix[9]));
+    camForward = normalize(float3(-camMatrix[2], -camMatrix[6], -camMatrix[10]));
+    float aspect = float(dst.bounds.width()) / float(dst.bounds.height());
+    tanHalfFovX = camHaperture / (2.0f * camFocal);
+    tanHalfFovY = tanHalfFovX / aspect;
+    towardsLight = normalize(lightDir);
+    cacheWidth = float(state.bounds.width());
+    cacheHeight = float(state.bounds.height());
+    noiseTile = float(noiseSize + 2);
+    cellX = domainSize.x / cacheWidth;
+    cellZ = domainSize.y / cacheHeight;
+  }
+
+  float saturate1(float x) { return clamp(x, 0.0f, 1.0f); }
+
+  float smoothStep(float edge0, float edge1, float x)
+  {
+    float t = saturate1((x - edge0) / (edge1 - edge0));
+    return t * t * (3.0f - 2.0f * t);
+  }
+
+  float hash12(float2 p)
+  {
+    float h = sin(p.x * 12.9898f + p.y * 78.233f) * 43758.5453f;
+    return h - floor(h);
+  }
+
+  float2 cacheTexel(float3 p)
+  {
+    return float2((p.x - domainOrigin.x) / domainSize.x * cacheWidth - 0.5f,
+                  (p.z - domainOrigin.y) / domainSize.y * cacheHeight - 0.5f);
+  }
+
+  bool insideDomain(float3 p)
+  {
+    return p.x >= domainOrigin.x && p.x <= domainOrigin.x + domainSize.x
+        && p.z >= domainOrigin.y && p.z <= domainOrigin.y + domainSize.y;
+  }
+
+  float4 sampleNoiseSlice(int sliceIndex, float voxelX, float voxelY)
+  {
+    int column = sliceIndex % noiseColumns;
+    int row = sliceIndex / noiseColumns;
+    return bilinear(noise, float(column) * noiseTile + voxelX + 1.0f, float(row) * noiseTile + voxelY + 1.0f);
+  }
+
+  float4 noiseAt(float3 p)
+  {
+    float3 wrapped = p - floor(p);
+    float size = float(noiseSize);
+    float voxelX = wrapped.x * size - 0.5f;
+    float voxelY = wrapped.z * size - 0.5f;
+    float sliceCoordinate = wrapped.y * size - 0.5f;
+    float sliceFloor = floor(sliceCoordinate);
+    float sliceBlend = sliceCoordinate - sliceFloor;
+    int slice0 = int(sliceFloor);
+    if (slice0 < 0) slice0 += noiseSize;
+    int slice1 = slice0 + 1;
+    if (slice1 >= noiseSize) slice1 -= noiseSize;
+    float4 a = sampleNoiseSlice(slice0, voxelX, voxelY);
+    float4 b = sampleNoiseSlice(slice1, voxelX, voxelY);
+    return a + (b - a) * sliceBlend;
+  }
+
+  float4 advectedNoise(float3 p, float4 offsets, float blend, float scale)
+  {
+    float3 drift = float3(0.0f, -time * noiseDrift, 0.0f);
+    float4 n0 = noiseAt((float3(p.x + offsets.x, p.y, p.z + offsets.y) + drift) / scale);
+    float4 n1 = noiseAt((float3(p.x + offsets.z, p.y, p.z + offsets.w) + drift) / scale + float3(0.37f, 0.11f, 0.73f));
+    float w0 = blend;
+    float w1 = 1.0f - blend;
+    float norm = sqrt(w0 * w0 + w1 * w1);
+    float4 half4 = float4(0.5f, 0.5f, 0.5f, 0.5f);
+    return half4 + ((n0 - half4) * w0 + (n1 - half4) * w1) / norm;
+  }
+
+  float groundHeight(float2 texel)
+  {
+    int column = int(floor(texel.x + 0.5f));
+    int row = int(floor(texel.y + 0.5f));
+    return scene(column, row).x;
+  }
+
+  float visibleThickness(float depthValue)
+  {
+    float growth = exp(-2.0f * depthValue / thicknessCap);
+    float saturation = (1.0f - growth) / (1.0f + growth);
+    float extra = (heightScale - 1.0f) * thicknessCap * saturation;
+    return depthValue + max(extra, 0.0f);
+  }
+
+  float4 slabSliceSample(int sliceIndex, float voxelX, float voxelZ)
+  {
+    int column = sliceIndex % slabColumns;
+    int row = sliceIndex / slabColumns;
+    float clampedX = clamp(voxelX, 0.0f, float(slabSizeX - 1));
+    float clampedZ = clamp(voxelZ, 0.0f, float(slabSizeZ - 1));
+    return bilinear(slab, float(column * slabSizeX) + clampedX, float(row * slabSizeZ) + clampedZ);
+  }
+
+  float slabSlice(int sliceIndex, float voxelX, float voxelZ)
+  {
+    return slabSliceSample(sliceIndex, voxelX, voxelZ).x;
+  }
+
+  float slabSpeedAt(float3 p)
+  {
+    float voxelX = (p.x - domainOrigin.x) / slabVoxel - 0.5f;
+    float voxelZ = (p.z - domainOrigin.y) / slabVoxel - 0.5f;
+    float voxelY = clamp(p.y / slabVoxel - 0.5f, 0.0f, float(slabSizeY - 1));
+    return slabSliceSample(int(floor(voxelY + 0.5f)), voxelX, voxelZ).y;
+  }
+
+  float fineSlice(int sliceIndex, float voxelX, float voxelZ)
+  {
+    int column = sliceIndex % fineColumns;
+    int row = sliceIndex / fineColumns;
+    float clampedX = clamp(voxelX, 0.0f, float(fineSizeX - 1));
+    float clampedZ = clamp(voxelZ, 0.0f, float(fineSizeZ - 1));
+    return bilinear(slabFine, float(column * fineSizeX) + clampedX, float(row * fineSizeZ) + clampedZ).x;
+  }
+
+  float fineDensityAt(float3 p)
+  {
+    float voxelX = (p.x - domainOrigin.x) / fineVoxel - 0.5f;
+    float voxelZ = (p.z - domainOrigin.y) / fineVoxel - 0.5f;
+    float clampedY = clamp(p.y / fineVoxel - 0.5f, 0.0f, float(fineSizeY - 1));
+    int slice0 = int(floor(clampedY));
+    int slice1 = min(slice0 + 1, fineSizeY - 1);
+    float blendY = clampedY - float(slice0);
+    float a = fineSlice(slice0, voxelX, voxelZ);
+    float b = fineSlice(slice1, voxelX, voxelZ);
+    return a + (b - a) * blendY;
+  }
+
+  float coarseSlabDensityAt(float3 p)
+  {
+    float voxelX = (p.x - domainOrigin.x) / slabVoxel - 0.5f;
+    float voxelZ = (p.z - domainOrigin.y) / slabVoxel - 0.5f;
+    float voxelY = p.y / slabVoxel - 0.5f;
+    if (voxelY < -0.5f || voxelY > float(slabSizeY) - 0.5f) return 0.0f;
+    float clampedY = clamp(voxelY, 0.0f, float(slabSizeY - 1));
+    int slice0 = int(floor(clampedY));
+    int slice1 = min(slice0 + 1, slabSizeY - 1);
+    float blendY = clampedY - float(slice0);
+    float a = slabSlice(slice0, voxelX, voxelZ);
+    float b = slabSlice(slice1, voxelX, voxelZ);
+    return a + (b - a) * blendY;
+  }
+
+  float slabDensityAt(float3 p)
+  {
+    if (useFine == 1 && p.y >= 0.0f)
+    {
+      float fineTop = float(fineSizeY) * fineVoxel;
+      if (p.y < fineTop)
+      {
+        float fine = fineDensityAt(p);
+        float fade = smoothStep(fineTop - 2.0f * slabVoxel, fineTop, p.y);
+        if (fade <= 0.0f) return fine;
+        return fine + (coarseSlabDensityAt(p) - fine) * fade;
+      }
+    }
+    return coarseSlabDensityAt(p);
+  }
+
+  float volumeDetailDensity(float3 p, float2 texel)
+  {
+    float concentration = slabDensityAt(p);
+    if (concentration < 0.002f) return 0.0f;
+    float4 sceneData = bilinear(scene, texel.x, texel.y);
+    float4 offsets = bilinear(advect, texel.x, texel.y);
+    if (slabWarp > 0.0f) {
+      float4 broad = advectedNoise(p, offsets, sceneData.w, detailScale * 2.5f);
+      float3 warp = float3(broad.y - 0.5f, (broad.z - 0.5f) * 0.6f, broad.w - 0.5f) * (2.0f * slabWarp);
+      concentration = slabDensityAt(p + warp);
+      if (concentration < 0.002f) return 0.0f;
+    }
+    float shaped = 0.0f;
+    if (smokeAmount < 1.0f)
+    {
+    float4 fine = advectedNoise(p, offsets, sceneData.w, detailScale);
+    float worley = fine.y * 0.625f + fine.z * 0.25f + fine.w * 0.125f;
+    if (filamentAmount > 0.0f)
+    {
+      float4 filaments = advectedNoise(p, offsets, sceneData.w, detailScale * filamentScale);
+      float stirring = saturate1(slabSpeedAt(p) / 0.4f);
+      float edge = 1.0f - saturate1(concentration / 0.6f);
+      float weight = filamentAmount * (0.35f + 0.65f * max(stirring, edge));
+      float filamentValue = filaments.y * 0.5f + filaments.z * 0.5f;
+      worley = worley * (1.0f - weight * (1.0f - filamentValue));
+    }
+    float threshold = slabErosion * (1.0f - worley) * (1.0f - 0.5f * concentration);
+    shaped = saturate1((concentration - threshold) / max(1.0f - threshold, 1e-3f));
+    }
+    if (smokeAmount <= 0.0f) return density * shaped;
+
+    float3 sheetPoint = float3(p.x, p.y * smokeFlatten, p.z);
+    float4 sheetsLarge = advectedNoise(sheetPoint, offsets, sceneData.w, smokeScale);
+    float4 sheetsFine = advectedNoise(sheetPoint, offsets, sceneData.w, smokeScale * 0.37f);
+    float calm = 0.0f;
+    if (smokeCalm > 0.0f)
+    {
+      float agitation = max(smoothStep(0.3f * smokeCalmSpeed, smokeCalmSpeed, slabSpeedAt(p)), 1.0f - smoothStep(0.03f, 0.15f, concentration));
+      calm = smokeCalm * (1.0f - agitation);
+    }
+    float sheets = (0.6f * sheetsLarge.z + 0.4f * sheetsFine.z) * (1.0f - calm) + sheetsLarge.z * calm;
+    float threshold = smokeThreshold * (1.0f - calm);
+    float sharpness = smokeSharpness + (1.0f - smokeSharpness) * calm;
+    if (smokeVariation > 0.0f)
+    {
+      float4 broad = advectedNoise(sheetPoint, offsets, sceneData.w, smokeScale * 2.7f);
+      threshold = clamp(threshold + smokeVariation * (2.0f * broad.x - 1.0f), 0.0f, 0.95f);
+    }
+    float wisp = pow(saturate1((sheets - threshold) / max(1.0f - threshold, 1e-3f)), sharpness);
+    float core = smoothStep(smokeCoreLow, smokeCoreHigh, concentration) * smokeCoreSolidity;
+    float smokeShape = core + (1.0f - core) * wisp;
+    float smoke = density * pow(saturate1(concentration), smokeGamma) * smokeShape;
+    return density * shaped * (1.0f - smokeAmount) + smoke * smokeAmount;
+  }
+
+  float coarseDensity(float3 p)
+  {
+    if (volumeMode == 1) return insideDomain(p) ? density * slabDensityAt(p) : 0.0f;
+    if (!insideDomain(p)) return 0.0f;
+    float2 texel = cacheTexel(p);
+    float4 fog = bilinear(state, texel.x, texel.y);
+    if (fog.x < 1e-4f) return 0.0f;
+    float smoothGround = bilinear(scene, texel.x, texel.y).x;
+    float top = smoothGround + visibleThickness(fog.x);
+    if (p.y < smoothGround || p.y > top) return 0.0f;
+    float falloff = saturate1(1.0f - (p.y - smoothGround) / max(top - smoothGround, 1e-4f));
+    float profile = falloff * falloff * (1.5f - 0.5f * falloff);
+    return density * profile * (0.5f + 0.5f * fog.w);
+  }
+
+  float curtainDensity(float3 p, float2 texel, float groundLevel)
+  {
+    if (curtainAmount <= 0.0f) return 0.0f;
+    float4 sheet = bilinear(curtain, texel.x, texel.y);
+    if (sheet.z <= 0.01f || sheet.y <= 1e-3f) return 0.0f;
+    float localHeight = p.y - groundLevel;
+    float lipTop = sheet.x + visibleThickness(sheet.y);
+    if (localHeight < 0.0f || localHeight > lipTop) return 0.0f;
+    float3 fallingCoordinate = float3(p.x, p.y * curtainStretch + time * curtainFallSpeed, p.z);
+    float4 coarseStreaks = noiseAt(fallingCoordinate / (detailScale * 1.7f));
+    float4 fineStreaks = noiseAt(fallingCoordinate / (detailScale * 0.6f) + float3(0.31f, 0.0f, 0.57f));
+    float streakValue = 0.65f * coarseStreaks.x + 0.35f * fineStreaks.x;
+    float4 segmentNoise = noiseAt(float3(p.x, time * 0.04f, p.z) / 1.4f + float3(0.13f, 0.0f, 0.71f));
+    float segments = smoothStep(0.35f, 0.7f, segmentNoise.x);
+    float streaks = segments * smoothStep(0.42f, 0.72f, streakValue);
+    float reach = 0.35f + 0.65f * coarseStreaks.y;
+    float wallHug = smoothStep(1.0f - reach, 1.0f - 0.5f * reach, sheet.z);
+    float lipFade = 1.0f - smoothStep(0.85f * lipTop, lipTop, localHeight);
+    float fallFraction = saturate1(1.0f - localHeight / max(lipTop, 1e-3f));
+    float thinning = 1.0f - 0.6f * fallFraction;
+    float footPool = 1.0f + 1.5f * smoothStep(0.3f * lipTop, 0.0f, localHeight);
+    return density * curtainAmount * wallHug * sheet.w * streaks * lipFade * thinning * footPool * smoothStep(0.0f, 0.02f, sheet.y);
+  }
+
+  float detailedDensity(float3 p, float &terrainHeight)
+  {
+    terrainHeight = -1e6f;
+    if (!insideDomain(p)) return 0.0f;
+    float2 texel = cacheTexel(p);
+    terrainHeight = groundHeight(texel);
+    if (volumeMode == 1) return volumeDetailDensity(p, texel);
+    float hanging = curtainDensity(p, texel, terrainHeight);
+
+    float4 sceneData = bilinear(scene, texel.x, texel.y);
+    float4 fog = bilinear(state, texel.x, texel.y);
+    if (fog.x < 1e-4f) return hanging;
+    if (fabs(sceneData.x - terrainHeight) > 0.01f) return hanging;
+    float visibleHeight = visibleThickness(fog.x);
+    float localHeight = p.y - sceneData.x;
+    float maxHeight = visibleHeight * (1.0f + interfaceAmount + billowAmount) * (1.0f + wispReach);
+    if (localHeight < 0.0f || localHeight > maxHeight) return hanging;
+
+    float front = sceneData.y;
+    float energy = sceneData.z;
+    float blend = sceneData.w;
+    float4 offsets = bilinear(advect, texel.x, texel.y);
+
+    float4 large = advectedNoise(p, offsets, blend, interfaceScale);
+    float4 fine = advectedNoise(p, offsets, blend, detailScale);
+    float worley = fine.y * 0.625f + fine.z * 0.25f + fine.w * 0.125f;
+    float swell = interfaceAmount * (large.x - 0.5f) * 2.0f * (0.5f + energy);
+    float rolls = billowAmount * ((fine.x + fine.y) - 1.0f);
+    float top = visibleHeight * clamp(1.0f + swell + rolls, 0.45f, 1.0f + interfaceAmount + billowAmount);
+    float heightFraction = localHeight / top;
+    float coldness = fog.w;
+    float thinness = saturate1(1.0f - fog.x / 0.01f);
+
+    float shaped;
+    if (heightFraction < 1.0f)
+    {
+      float coreTop = saturate1(coreFraction - 0.25f * thinness);
+      float core = 1.0f - smoothStep(coreTop * 0.6f, coreTop + 0.05f, heightFraction);
+      core *= 1.0f - 0.35f * erosion * (1.0f - large.y);
+      core *= 1.0f - translucency * heightFraction;
+      float wispBand = 1.0f - smoothStep(coreTop * 0.5f, 1.0f, heightFraction);
+      float wispThreshold = 0.35f + 0.4f * erosion * saturate1(heightFraction) + 0.25f * wispiness * (1.0f - coldness + thinness);
+      float wisps = wispBand * smoothStep(wispThreshold, wispThreshold + 0.25f, worley);
+      shaped = max(core, wisps);
+    }
+    else
+    {
+      float above = (heightFraction - 1.0f) / max(wispReach, 1e-3f);
+      if (above >= 1.0f) return hanging;
+      float looseThreshold = 0.62f + 0.25f * above;
+      shaped = looseWisps * (1.0f - above) * smoothStep(looseThreshold, looseThreshold + 0.15f, 0.5f * worley + 0.5f * fine.x);
+    }
+
+    float lobes = 0.6f * large.x + 0.4f * fine.x;
+    float carve = tongueAmount * front;
+    shaped *= smoothStep(carve - 0.12f, carve + 0.12f, lobes);
+
+    float edgeFade = smoothStep(0.0f, edgeSoftness, fog.x);
+    return max(density * shaped * edgeFade * (0.5f + 0.5f * coldness), hanging);
+  }
+
+  float phaseHG(float cosTheta, float g)
+  {
+    float g2 = g * g;
+    float denominator = max(1.0f + g2 - 2.0f * g * cosTheta, 1e-4f);
+    return (1.0f - g2) / (12.566371f * denominator * sqrt(denominator));
+  }
+
+  float phaseDraine(float cosTheta, float g, float alpha)
+  {
+    float g2 = g * g;
+    float denominator = max(1.0f + g2 - 2.0f * g * cosTheta, 1e-4f);
+    return ((1.0f - g2) * (1.0f + alpha * cosTheta * cosTheta))
+         / ((1.0f + alpha * (1.0f + 2.0f * g2) / 3.0f) * 12.566371f * denominator * sqrt(denominator));
+  }
+
+  // Approximate Mie phase function for water droplets (Jendersie and d'Eon 2023), fit for diameters 5-50 um,
+  // as implemented in Blender Cycles (phase_mie_fitted_parameters): HG lobe weighted (1 - w) plus a Draine lobe weighted w.
+  float phaseMie(float cosTheta, float eccentricityScale)
+  {
+    float d = clamp(dropletDiameter, 5.0f, 50.0f);
+    float gHG = exp(-0.0990567f / (d - 1.67154f)) * eccentricityScale;
+    float gD = exp(-2.20679f / (d + 3.91029f) - 0.428934f) * eccentricityScale;
+    float alpha = exp(3.62489f - 8.29288f / (d + 5.52825f));
+    float w = exp(-0.599085f / (d - 0.641583f) - 0.665888f);
+    return min((1.0f - w) * phaseHG(cosTheta, gHG) + w * phaseDraine(cosTheta, gD, alpha), phaseClamp);
+  }
+
+  float phaseDual(float cosTheta, float eccentricityScale)
+  {
+    if (phaseModel == 1) return phaseMie(cosTheta, eccentricityScale);
+    return phaseBlend * phaseHG(cosTheta, phaseForward * eccentricityScale)
+         + (1.0f - phaseBlend) * phaseHG(cosTheta, phaseBackward * eccentricityScale);
+  }
+
+  float terrainLightVisibility(float3 p, int steps, float stepLength)
+  {
+    float visibility = 1.0f;
+    for (int i = 1; i <= steps; i++)
+    {
+      float travelled = float(i) * stepLength;
+      float3 q = p + towardsLight * travelled;
+      if (q.y > 3.0f || !insideDomain(q)) break;
+      float2 texel = cacheTexel(q);
+      float clearance = q.y - bilinear(scene, texel.x, texel.y).x;
+      visibility = min(visibility, saturate1(clearance / (shadowSoftness * travelled + 1e-3f)));
+      if (visibility <= 0.0f) break;
+    }
+    return visibility;
+  }
+
+  // Key light entering the room only through a window in a vertical wall (windowNormal points into the room):
+  // 1 where the ray towards the light passes through the opening, soft edges widening with the distance travelled.
+  float windowVisibility(float3 p)
+  {
+    if (windowLight == 0) return 1.0f;
+    float3 normal = normalize(windowNormal);
+    float inside = dot(p - windowCentre, normal);
+    if (inside <= 0.0f) return 1.0f;
+    float approach = dot(towardsLight, normal);
+    if (approach >= -1e-4f) return 0.0f;
+    float travel = -inside / approach;
+    float3 hit = p + towardsLight * travel;
+    float3 across = normalize(cross(float3(0.0f, 1.0f, 0.0f), normal));
+    float u = fabs(dot(hit - windowCentre, across));
+    float v = fabs(hit.y - windowCentre.y);
+    float penumbra = windowSoftness * travel + 0.002f;
+    float open = smoothStep(-penumbra, penumbra, 0.5f * windowSize.x - u) * smoothStep(-penumbra, penumbra, 0.5f * windowSize.y - v);
+    if (windowMullion > 0.0f)
+      open *= smoothStep(-penumbra, penumbra, u - 0.5f * windowMullion) * smoothStep(-penumbra, penumbra, v - 0.5f * windowMullion);
+    return open;
+  }
+
+  float3 lightVolumeAt(float3 p)
+  {
+    float voxelX = (p.x - domainOrigin.x) / slabVoxel - 0.5f;
+    float voxelZ = (p.z - domainOrigin.y) / slabVoxel - 0.5f;
+    float clampedY = clamp(p.y / slabVoxel - 0.5f, 0.0f, float(slabSizeY - 1));
+    float clampedX = clamp(voxelX, 0.0f, float(slabSizeX - 1));
+    float clampedZ = clamp(voxelZ, 0.0f, float(slabSizeZ - 1));
+    int slice0 = int(floor(clampedY));
+    int slice1 = min(slice0 + 1, slabSizeY - 1);
+    float blendY = clampedY - float(slice0);
+    float4 a = bilinear(lightVolume, float((slice0 % slabColumns) * slabSizeX) + clampedX, float((slice0 / slabColumns) * slabSizeZ) + clampedZ);
+    float4 b = bilinear(lightVolume, float((slice1 % slabColumns) * slabSizeX) + clampedX, float((slice1 / slabColumns) * slabSizeZ) + clampedZ);
+    float4 mixed = a + (b - a) * blendY;
+    if (mixed.w < 1e-4f) return float3(0.0f, 0.0f, 1.0f);
+    return float3(mixed.x / mixed.w, mixed.y / mixed.w, mixed.z / mixed.w);
+  }
+
+  float lightOpticalDepth(float3 p, bool includeSolids)
+  {
+    if (useLightVolume == 1 && volumeMode == 1)
+    {
+      float3 volumeSample = lightVolumeAt(p);
+      float correction = 0.0f;
+      float segment = 0.008f;
+      float travelled = 0.0f;
+      for (int i = 0; i < detailedLightSteps; i++)
+      {
+        float3 q = p + towardsLight * (travelled + 0.5f * segment);
+        float ignoredGround;
+        correction += (detailedDensity(q, ignoredGround) - coarseDensity(q)) * segment;
+        travelled += segment;
+        segment *= 2.0f;
+      }
+      float fogDepth = max(volumeSample.x + correction, 0.0f);
+      return includeSolids ? fogDepth - log(max(volumeSample.z, 1e-4f)) : fogDepth;
+    }
+    float opticalDepth = includeSolids ? -log(max(terrainLightVisibility(p, 16, 0.06f), 1e-4f)) : 0.0f;
+    float segment = 0.008f;
+    float travelled = 0.0f;
+    for (int i = 0; i < lightSteps; i++)
+    {
+      float3 q = p + towardsLight * (travelled + 0.5f * segment);
+      float sampleDensity;
+      if (i < detailedLightSteps)
+      {
+        float ignoredGround;
+        sampleDensity = detailedDensity(q, ignoredGround);
+      }
+      else
+      {
+        sampleDensity = coarseDensity(q);
+      }
+      opticalDepth += sampleDensity * segment;
+      travelled += segment;
+      segment *= 2.0f;
+    }
+    return opticalDepth;
+  }
+
+  // Empty-space skipping (slab caches carry, in the curtain layer, the top of fog and solids per column (x) and per
+  // block of skipBlock x skipBlock columns (y)). Above its block's top a ray jumps to the block's edge, or down to
+  // that top, whichever comes first. Returns 0 where it must march normally.
+  float emptySpaceJump(float3 p, float3 direction)
+  {
+    if (skipEmpty == 0 || volumeMode != 1 || !insideDomain(p)) return 0.0f;
+    int ix = clamp(int(floor((p.x - domainOrigin.x) / cellX)), 0, int(cacheWidth) - 1);
+    int iz = clamp(int(floor((p.z - domainOrigin.y) / cellZ)), 0, int(cacheHeight) - 1);
+    float ceiling = curtain(ix, iz).y + 2.0f * slabVoxel + slabWarp;
+    if (p.y <= ceiling) return 0.0f;
+    float lowX = domainOrigin.x + float((ix / skipBlock) * skipBlock) * cellX;
+    float lowZ = domainOrigin.y + float((iz / skipBlock) * skipBlock) * cellZ;
+    float highX = lowX + float(skipBlock) * cellX;
+    float highZ = lowZ + float(skipBlock) * cellZ;
+    float exitX = direction.x > 1e-6f ? (highX - p.x) / direction.x : (direction.x < -1e-6f ? (lowX - p.x) / direction.x : 1e9f);
+    float exitZ = direction.z > 1e-6f ? (highZ - p.z) / direction.z : (direction.z < -1e-6f ? (lowZ - p.z) / direction.z : 1e9f);
+    float exitY = direction.y < -1e-6f ? (ceiling - p.y) / direction.y : 1e9f;
+    return max(min(min(exitX, exitZ), exitY), 0.0f) + 0.5f * stepSize;
+  }
+
+  // Light scattered towards the camera at p by a spotlight: cone with a soft edge (softness = fraction of the cone
+  // angle used for the penumbra), inverse-square falloff (intensity is the radiance at 1 m), shadowed by the fog
+  // (coarse march towards the light) and by the terrain, with the same phase and multiple-scattering octaves as
+  // the key light.
+  float3 spotScatter(float3 p, float3 viewDirection, float3 position, float3 axis, float angle, float softness,
+                     float3 colour, float intensity)
+  {
+    float3 toLight = position - p;
+    float distance = length(toLight);
+    if (distance < 1e-4f) return float3(0.0f, 0.0f, 0.0f);
+    float3 towards = toLight / distance;
+    float outer = cos(angle * 0.0174533f);
+    float inner = cos(angle * (1.0f - saturate1(softness)) * 0.0174533f);
+    float cone = smoothStep(outer, max(inner, outer + 1e-4f), dot(-towards, normalize(axis)));
+    if (cone <= 0.0f) return float3(0.0f, 0.0f, 0.0f);
+    float reach = min(distance, 4.0f);
+    float segment = reach / float(max(spotSteps, 1));
+    float opticalDepth = 0.0f;
+    for (int i = 0; i < spotSteps; i++)
+    {
+      float3 q = p + towards * (float(i) + 0.5f) * segment;
+      if (insideDomain(q) && q.y < groundHeight(cacheTexel(q))) return float3(0.0f, 0.0f, 0.0f);
+      opticalDepth += coarseDensity(q) * segment;
+    }
+    float cosTheta = dot(viewDirection, towards);
+    float scattered = 0.0f;
+    float attenuation = 1.0f;
+    float contribution = 1.0f;
+    float eccentricity = 1.0f;
+    for (int octave = 0; octave < msOctaves; octave++)
+    {
+      scattered += contribution * exp(-attenuation * opticalDepth) * phaseDual(cosTheta, eccentricity);
+      attenuation *= msAttenuation;
+      contribution *= msContribution;
+      eccentricity *= msEccentricity;
+    }
+    return colour * (intensity * cone * scattered / (distance * distance + 0.01f));
+  }
+
+  float2 projectToPixel(float3 worldPosition, float width, float height)
+  {
+    float3 relative = worldPosition - camPos;
+    float depthAlong = max(dot(relative, camForward), 1e-4f);
+    float ndcX = dot(relative, camRight) / (depthAlong * tanHalfFovX);
+    float ndcY = dot(relative, camUp) / (depthAlong * tanHalfFovY);
+    return float2((ndcX * 0.5f + 0.5f) * width, (ndcY * 0.5f + 0.5f) * height);
+  }
+
+  bool intersectSlab(float3 origin, float3 direction, float &tNear, float &tFar)
+  {
+    float3 boxMin = float3(domainOrigin.x, slabBottom, domainOrigin.y);
+    float top = volumeMode == 1 ? min(slabTop, float(slabSizeY) * slabVoxel) : slabTop;
+    float3 boxMax = float3(domainOrigin.x + domainSize.x, top, domainOrigin.y + domainSize.y);
+    float3 inverse = float3(1.0f / (fabs(direction.x) > 1e-8f ? direction.x : 1e-8f),
+                            1.0f / (fabs(direction.y) > 1e-8f ? direction.y : 1e-8f),
+                            1.0f / (fabs(direction.z) > 1e-8f ? direction.z : 1e-8f));
+    float3 t0 = (boxMin - origin) * inverse;
+    float3 t1 = (boxMax - origin) * inverse;
+    float3 tSmall = float3(min(t0.x, t1.x), min(t0.y, t1.y), min(t0.z, t1.z));
+    float3 tLarge = float3(max(t0.x, t1.x), max(t0.y, t1.y), max(t0.z, t1.z));
+    tNear = max(max(tSmall.x, tSmall.y), max(tSmall.z, 0.0f));
+    tFar = min(min(tLarge.x, tLarge.y), tLarge.z);
+    return tFar > tNear;
+  }
+
+  float sceneDistanceAt(int2 pixel, float3 direction)
+  {
+    if (depthMode == 0) return 1e9f;
+    float value = depth(pixel.x, pixel.y).x;
+    if (value <= 0.0f) return 1e9f;
+    float cameraZ = (depthMode == 1 ? 1.0f / value : value) * depthScale;
+    return cameraZ / max(dot(direction, camForward), 1e-4f);
+  }
+
+  float3 rayDirection(int2 pixel, float width, float height)
+  {
+    float2 ndc = float2((float(pixel.x) + 0.5f) / width * 2.0f - 1.0f, (float(pixel.y) + 0.5f) / height * 2.0f - 1.0f);
+    return normalize(camForward + camRight * (ndc.x * tanHalfFovX) + camUp * (ndc.y * tanHalfFovY));
+  }
+
+  float3 scenePoint(int2 pixel, float width, float height)
+  {
+    float3 direction = rayDirection(pixel, width, height);
+    return camPos + direction * sceneDistanceAt(pixel, direction);
+  }
+
+  float surfaceUpness(int2 pos, float width, float height)
+  {
+    float3 centre = scenePoint(pos, width, height);
+    float3 east = scenePoint(int2(pos.x + 1, pos.y), width, height) - centre;
+    float3 west = centre - scenePoint(int2(pos.x - 1, pos.y), width, height);
+    float3 north = scenePoint(int2(pos.x, pos.y + 1), width, height) - centre;
+    float3 south = centre - scenePoint(int2(pos.x, pos.y - 1), width, height);
+    float3 alongX = length(east) < length(west) ? east : west;
+    float3 alongY = length(north) < length(south) ? north : south;
+    float3 normal = cross(alongX, alongY);
+    float size = length(normal);
+    return size > 1e-12f ? fabs(normal.y) / size : 1.0f;
+  }
+
+  // Room relight of the CG set for the window light: windowRoom where the window light does not reach the visible surface.
+  float roomLightAt(int2 pos, float3 direction)
+  {
+    if (windowLight == 0 || depthMode == 0) return 1.0f;
+    float distance = sceneDistanceAt(pos, direction);
+    if (distance >= 1e8f) return 1.0f;
+    float3 surface = camPos + direction * distance + towardsLight * 0.02f;
+    float lit = windowVisibility(surface);
+    if (lit > 0.0f && insideDomain(surface)) lit *= terrainLightVisibility(surface, 96, 0.01f) * exp(-lightOpticalDepth(surface, false));
+    return windowRoom + (1.0f - windowRoom) * lit;
+  }
+
+  void process(int2 pos)
+  {
+    float width = float(dst.bounds.width());
+    float height = float(dst.bounds.height());
+    float2 ndc = float2((float(pos.x) + 0.5f) / width * 2.0f - 1.0f, (float(pos.y) + 0.5f) / height * 2.0f - 1.0f);
+
+    if (aovMode == 4)
+    {
+      float3 topDown = float3(domainOrigin.x + (ndc.x * 0.5f + 0.5f) * domainSize.x, 0.0f,
+                              domainOrigin.y + (ndc.y * 0.5f + 0.5f) * domainSize.y);
+      float2 texel = cacheTexel(topDown);
+      float fogDepth = bilinear(state, texel.x, texel.y).x;
+      dst() = float4(fogDepth * 10.0f, fogDepth * 10.0f, fogDepth * 10.0f, 1.0f);
+      return;
+    }
+
+    float3 direction = normalize(camForward + camRight * (ndc.x * tanHalfFovX) + camUp * (ndc.y * tanHalfFovY));
+    float roomLight = aovMode == 0 ? roomLightAt(pos, direction) : 1.0f;
+    float tNear, tFar;
+    if (!intersectSlab(camPos, direction, tNear, tFar))
+    {
+      dst() = float4(0.0f, 0.0f, 0.0f, 1.0f - roomLight);
+      return;
+    }
+    float sceneDistance = sceneDistanceAt(pos, direction);
+    tFar = min(tFar, sceneDistance + depthSoftness);
+
+    float cosTheta = dot(direction, towardsLight);
+    float3 keyRadiance = lightColour * lightIntensity;
+    float3 skyRadiance = skyColour * ambientIntensity;
+    float3 groundRadiance = groundColour * ambientIntensity;
+
+    float jitter = hash12(float2(float(pos.x), float(pos.y)) + float2(float(frame) * 0.618f, float(frame) * 0.382f));
+    float t = tNear + jitter * stepSize;
+    float transmittance = 1.0f;
+    float3 keyLight = float3(0.0f, 0.0f, 0.0f);
+    float3 ambientLight = float3(0.0f, 0.0f, 0.0f);
+    float3 spotLight = float3(0.0f, 0.0f, 0.0f);
+    float firstHit = -1.0f;
+    float motionWeight = 0.0f;
+    float3 motionPosition = float3(0.0f, 0.0f, 0.0f);
+    float2 motionVelocity = float2(0.0f, 0.0f);
+    bool hitFloor = false;
+    float previousTerrain = -1e6f;
+    float3 floorPoint = float3(0.0f, 0.0f, 0.0f);
+
+    for (int i = 0; i < maxSteps; i++)
+    {
+      if (t >= tFar) break;
+      float3 p = camPos + direction * t;
+      float jump = emptySpaceJump(p, direction);
+      if (jump > 0.0f)
+      {
+        t += jump;
+        continue;
+      }
+      float terrainHeight;
+      float extinction = detailedDensity(p, terrainHeight);
+      if (t > sceneDistance) extinction *= saturate1((sceneDistance + depthSoftness - t) / max(depthSoftness, 1e-4f));
+      if (p.y < terrainHeight && depthMode == 0)
+      {
+        hitFloor = fabs(terrainHeight - previousTerrain) < 0.01f;
+        floorPoint = p;
+        break;
+      }
+      previousTerrain = terrainHeight;
+      if (extinction <= 0.0f)
+      {
+        t += stepSize * 2.0f;
+        continue;
+      }
+      if (firstHit < 0.0f) firstHit = t;
+
+      float scattering = extinction * albedo;
+      float lightDepth = lightOpticalDepth(p, true);
+      float windowLit = windowVisibility(p);
+      float3 key = float3(0.0f, 0.0f, 0.0f);
+      float attenuation = 1.0f;
+      float contribution = 1.0f;
+      float eccentricity = 1.0f;
+      for (int octave = 0; octave < msOctaves; octave++)
+      {
+        key += contribution * exp(-attenuation * lightDepth) * phaseDual(cosTheta, eccentricity) * keyRadiance * windowLit;
+        attenuation *= msAttenuation;
+        contribution *= msContribution;
+        eccentricity *= msEccentricity;
+      }
+      float localHeight = max(p.y - terrainHeight, 0.0f);
+      float2 columnTexel = cacheTexel(p);
+      float columnTop = bilinear(scene, columnTexel.x, columnTexel.y).x + visibleThickness(bilinear(state, columnTexel.x, columnTexel.y).x);
+      if (volumeMode == 1) columnTop = groundHeight(columnTexel) + bilinear(state, columnTexel.x, columnTexel.y).x;
+      float upDepth = 0.5f * density * max(0.0f, columnTop - p.y);
+      if (useLightVolume == 1 && volumeMode == 1) upDepth = lightVolumeAt(p).y;
+      float downDepth = 0.5f * density * max(0.0f, min(localHeight, columnTop - terrainHeight));
+      float3 ambient = (skyRadiance * exp(-upDepth) + groundRadiance * exp(-downDepth)) * 0.0795775f;
+
+      float stepTransmittance = exp(-extinction * stepSize);
+      float integration = (1.0f - stepTransmittance) / extinction;
+      if (aovMode == 6)
+      {
+        float opacity = transmittance * (1.0f - stepTransmittance);
+        float2 flowTexel = cacheTexel(p);
+        float4 flow = bilinear(state, flowTexel.x, flowTexel.y);
+        motionWeight += opacity;
+        motionPosition += p * opacity;
+        motionVelocity += float2(flow.y, flow.z) * opacity;
+      }
+      keyLight += transmittance * scattering * key * integration;
+      ambientLight += transmittance * scattering * ambient * integration;
+      if (spotCount > 0)
+      {
+        float3 spots = spotScatter(p, direction, spot1Position, spot1Direction, spot1Angle, spot1Softness, spot1Colour, spot1Intensity);
+        if (spotCount > 1)
+          spots += spotScatter(p, direction, spot2Position, spot2Direction, spot2Angle, spot2Softness, spot2Colour, spot2Intensity);
+        spotLight += transmittance * scattering * spots * integration;
+      }
+      transmittance *= stepTransmittance;
+      if (transmittance < 0.003f) break;
+      t += stepSize;
+    }
+
+    if (depthMode != 0 && sceneDistance < 1e8f)
+    {
+      float3 endPoint = camPos + direction * sceneDistance;
+      float2 endTexel = cacheTexel(endPoint);
+      if (insideDomain(endPoint) && endPoint.y <= groundHeight(endTexel) + 0.02f && endPoint.y >= groundHeight(endTexel) - 0.05f
+          && surfaceUpness(pos, width, height) > 0.9f)
+      {
+        hitFloor = true;
+        floorPoint = endPoint;
+      }
+    }
+    float alpha = 1.0f - transmittance;
+    if (aovMode == 1) { dst() = float4(keyLight.x, keyLight.y, keyLight.z, alpha); return; }
+    if (aovMode == 2) { dst() = float4(ambientLight.x, ambientLight.y, ambientLight.z, alpha); return; }
+    if (aovMode == 7) { dst() = float4(spotLight.x, spotLight.y, spotLight.z, alpha); return; }
+    if (aovMode == 3) { dst() = float4(alpha, alpha, alpha, alpha); return; }
+    if (aovMode == 5) { float d = firstHit > 0.0f ? firstHit : 0.0f; dst() = float4(d, d, d, alpha); return; }
+    if (aovMode == 6)
+    {
+      if (motionWeight < 1e-4f) { dst() = float4(0.0f, 0.0f, 0.0f, alpha); return; }
+      float3 meanPosition = motionPosition / motionWeight;
+      float2 meanVelocity = motionVelocity / motionWeight;
+      float3 nextPosition = meanPosition + float3(meanVelocity.x, 0.0f, meanVelocity.y) / max(fps, 1.0f);
+      float2 now = projectToPixel(meanPosition, width, height);
+      float2 next = projectToPixel(nextPosition, width, height);
+      dst() = float4(next.x - now.x, next.y - now.y, 0.0f, alpha);
+      return;
+    }
+    float3 colour = keyLight + ambientLight + spotLight;
+    if (hitFloor && floorPoint.y < floorEffectHeight && (floorShadow > 0.0f || floorBounce > 0.0f))
+    {
+      float3 above = floorPoint + float3(0.0f, 0.02f, 0.0f);
+      float floorTransmittance = terrainLightVisibility(above, 96, 0.01f) * exp(-lightOpticalDepth(above, false));
+      float shadow = 1.0f - floorShadow * (1.0f - floorTransmittance);
+      float column = 0.0f;
+      for (int ring = 0; ring < 7; ring++)
+      {
+        float angle = float(ring) * 0.8975979f;
+        float radius = ring == 0 ? 0.0f : 0.25f;
+        float2 ringTexel = cacheTexel(floorPoint + float3(cos(angle) * radius, 0.0f, sin(angle) * radius));
+        bool sameLevel = fabs(groundHeight(ringTexel) - groundHeight(cacheTexel(floorPoint))) < 0.01f;
+        column += sameLevel ? bilinear(state, ringTexel.x, ringTexel.y).x * (ring == 0 ? 0.25f : 0.125f) : 0.0f;
+      }
+      float columnDepth = volumeMode == 1 ? density * column : density * visibleThickness(column) * 0.5f;
+      float cover = 1.0f - exp(-columnDepth);
+      float3 glow = floorBounce * cover * (keyRadiance * 0.05f + skyRadiance * 0.05f);
+      colour += transmittance * glow;
+      alpha = 1.0f - transmittance * shadow;
+    }
+    alpha = 1.0f - (1.0f - alpha) * roomLight;
+    dst() = float4(colour.x, colour.y, colour.z, alpha);
+  }
+};

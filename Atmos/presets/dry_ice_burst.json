@@ -1,0 +1,53 @@
+{
+  "label": "Dry Ice Burst",
+  "label_es": "Hielo seco intenso",
+  "description": "Thick, energetic dry ice pouring out of a bubbling bowl: billowing, dense, wispy edges.",
+  "slab": {
+    "voxel_size": 0.0125,
+    "cfl": 0.5,
+    "density_limiter": "superbee",
+    "thermal": true,
+    "thinning": 0.0,
+    "upres": 2,
+    "upres_turbulence": 1.5,
+    "upres_scale": 0.15,
+    "height": 0.45,
+    "buoyancy": 3.5,
+    "vorticity_confinement": 0.35,
+    "turbulence": 0.9,
+    "turbulence_scale": 0.25,
+    "turbulence_max_speed": 0.3,
+    "warming_rate": 0.08,
+    "dew_point": 0.22,
+    "evaporation_rate": 1.8,
+    "dissipation": 0.02,
+    "emitter_height": 0.12,
+    "upres_height": 0.3
+  },
+  "emitters": [
+    {
+      "kind": "disc",
+      "position": [
+        -0.45,
+        -0.4
+      ],
+      "radius": 0.18,
+      "flow_rate": 0.065,
+      "profile": "flat",
+      "bubbling": 0.8,
+      "bubble_rate": 8.0,
+      "bubble_size": 0.06,
+      "bubble_life": 0.4
+    }
+  ],
+  "look": {
+    "density": 55.0,
+    "smokeThreshold": 0.35,
+    "smokeSharpness": 2.0,
+    "smokeCalm": 0.5,
+    "smokeFlatten": 3.0,
+    "smokeScale": 1.2,
+    "lightIntensity": 9.0,
+    "msContribution": 0.55
+  }
+}

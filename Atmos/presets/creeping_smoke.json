@@ -1,0 +1,85 @@
+{
+  "label": "Creeping Smoke",
+  "label_es": "Humo rastrero",
+  "description": "Thin tendrils from two side jets, carried by a breeze and evaporating fast: sparse, curly, full of gaps.",
+  "slab": {
+    "voxel_size": 0.0125,
+    "cfl": 0.5,
+    "density_limiter": "superbee",
+    "thermal": true,
+    "thinning": 0.0,
+    "upres": 2,
+    "upres_turbulence": 1.5,
+    "upres_scale": 0.15,
+    "height": 0.45,
+    "buoyancy": 0.8,
+    "vorticity_confinement": 0.4,
+    "turbulence": 1.0,
+    "turbulence_scale": 0.2,
+    "turbulence_max_speed": 0.35,
+    "warming_rate": 0.12,
+    "dew_point": 0.3,
+    "evaporation_rate": 1.8,
+    "dissipation": 0.05,
+    "emitter_height": 0.1,
+    "upres_height": 0.3
+  },
+  "emitters": [
+    {
+      "kind": "disc",
+      "position": [
+        -0.95,
+        -0.3
+      ],
+      "radius": 0.06,
+      "flow_rate": 0.03,
+      "velocity": [
+        0.4,
+        0.05
+      ]
+    },
+    {
+      "kind": "disc",
+      "position": [
+        -0.95,
+        0.45
+      ],
+      "radius": 0.06,
+      "flow_rate": 0.03,
+      "velocity": [
+        0.4,
+        -0.1
+      ]
+    }
+  ],
+  "fans": [
+    {
+      "position": [
+        -1.25,
+        0.12,
+        0.0
+      ],
+      "direction": [
+        1.0,
+        0.0,
+        -0.15
+      ],
+      "radius": 0.8,
+      "speed": 0.25,
+      "length": 2.6,
+      "spread": 0.0
+    }
+  ],
+  "look": {
+    "density": 35.0,
+    "smokeThreshold": 0.5,
+    "smokeSharpness": 2.6,
+    "smokeCalm": 0.15,
+    "smokeFlatten": 1.8,
+    "smokeScale": 0.9,
+    "smokeVariation": 0.2,
+    "lightIntensity": 8.0,
+    "ambientIntensity": 0.3,
+    "msContribution": 0.4
+  }
+}

@@ -1,0 +1,94 @@
+{
+  "label": "Low Dry Ice",
+  "label_es": "Niebla rasante",
+  "description": "Dense dry ice tongues with soft edges hugging the floor: they creep, spread sideways and pour down the steps of a low stage; a walker's boots open a channel that closes behind them.",
+  "slab": {
+    "voxel_size": 0.0125,
+    "cfl": 0.5,
+    "density_limiter": "superbee",
+    "thermal": true,
+    "thinning": 0.0,
+    "upres": 2,
+    "upres_turbulence": 1.5,
+    "upres_scale": 0.15,
+    "upres_height": 0.3,
+    "height": 0.4,
+    "buoyancy": 4.5,
+    "vorticity_confinement": 0.3,
+    "turbulence": 0.5,
+    "turbulence_scale": 0.25,
+    "turbulence_max_speed": 0.2,
+    "warming_rate": 0.05,
+    "dew_point": 0.15,
+    "evaporation_rate": 1.2,
+    "dissipation": 0.01,
+    "emitter_height": 0.1
+  },
+  "terrain": [
+    {
+      "kind": "box",
+      "center": [
+        0.5,
+        -1.0
+      ],
+      "size": [
+        1.4,
+        0.4
+      ],
+      "height": 0.18
+    },
+    {
+      "kind": "box",
+      "center": [
+        0.5,
+        -0.725
+      ],
+      "size": [
+        1.4,
+        0.15
+      ],
+      "height": 0.09
+    }
+  ],
+  "emitters": [
+    {
+      "kind": "line",
+      "position": [
+        0.0,
+        -1.05
+      ],
+      "line_end": [
+        1.0,
+        -1.05
+      ],
+      "radius": 0.07,
+      "flow_rate": 0.022,
+      "velocity": [
+        0.0,
+        0.2
+      ],
+      "profile": "flat"
+    }
+  ],
+  "props": [
+    {
+      "type": "walker",
+      "start_frame": 95,
+      "end_frame": 165,
+      "start_x": 1.15,
+      "end_x": -1.1,
+      "path_z": 0.05
+    }
+  ],
+  "look": {
+    "density": 50.0,
+    "smokeThreshold": 0.3,
+    "smokeSharpness": 1.8,
+    "smokeCalm": 0.55,
+    "smokeFlatten": 3.5,
+    "smokeScale": 1.1,
+    "smokeCoreSolidity": 0.45,
+    "lightIntensity": 9.0,
+    "msContribution": 0.55
+  }
+}

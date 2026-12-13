@@ -1,0 +1,92 @@
+{
+  "label": "Steam Leak",
+  "label_es": "Chorro de vapor",
+  "description": "A narrow white jet from a leaking valve that widens as it travels, comes out in pulses and curls into eddies before evaporating; it flattens and fans out against a wall.",
+  "domain": {
+    "origin_x": -0.8,
+    "origin_z": -0.6,
+    "size_x": 1.8,
+    "size_z": 1.3,
+    "resolution_x": 180
+  },
+  "slab": {
+    "voxel_size": 0.0125,
+    "cfl": 0.5,
+    "density_limiter": "superbee",
+    "thermal": true,
+    "thinning": 0.0,
+    "upres": 2,
+    "upres_turbulence": 1.5,
+    "upres_scale": 0.1,
+    "upres_height": 0.5,
+    "height": 0.7,
+    "buoyancy": -0.8,
+    "vorticity_confinement": 0.35,
+    "turbulence": 0.0,
+    "turbulence_scale": 0.15,
+    "turbulence_max_speed": 0.5,
+    "warming_rate": 0.8,
+    "dew_point": 0.1,
+    "evaporation_rate": 3.0,
+    "dissipation": 0.05,
+    "max_speed": 4.0,
+    "sponge_width": 0.1,
+    "viscosity": 0.001
+  },
+  "terrain": [
+    {
+      "kind": "cylinder",
+      "center": [
+        0.62,
+        0.08
+      ],
+      "radius": 0.035,
+      "height": 0.3
+    },
+    {
+      "kind": "box",
+      "center": [
+        -0.3,
+        0.125
+      ],
+      "size": [
+        0.04,
+        0.55
+      ],
+      "height": 0.55
+    }
+  ],
+  "emitters": [
+    {
+      "kind": "disc",
+      "position": [
+        0.52,
+        0.08
+      ],
+      "elevation": 0.22,
+      "radius": 0.03,
+      "flow_rate": 0.0035,
+      "velocity": [
+        -3.2,
+        0.0
+      ],
+      "pulse_rate": 1.6,
+      "pulse_depth": 0.7,
+      "pulse_velocity_depth": 0.25,
+      "start_frame": 24,
+      "velocity_response": 150.0
+    }
+  ],
+  "look": {
+    "density": 30.0,
+    "smokeAmount": 0.3,
+    "smokeThreshold": 0.3,
+    "smokeSharpness": 1.6,
+    "smokeCalm": 0.2,
+    "smokeFlatten": 1.0,
+    "smokeScale": 1.0,
+    "lightIntensity": 9.0,
+    "ambientIntensity": 0.45,
+    "msContribution": 0.6
+  }
+}

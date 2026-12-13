@@ -1,0 +1,117 @@
+{
+  "label": "Cigarette Smoke",
+  "label_es": "Hilo ascendente",
+  "description": "A thin continuous thread rising almost straight from a cigarette, then meandering into translucent curls; a passing draught bends it and fresh smoke rises straight again once it has gone.",
+  "domain": {
+    "origin_x": -0.35,
+    "origin_z": 0.0,
+    "size_x": 0.8,
+    "size_z": 0.7,
+    "resolution_x": 160
+  },
+  "slab": {
+    "voxel_size": 0.005,
+    "cfl": 0.6,
+    "density_limiter": "superbee",
+    "thermal": true,
+    "thinning": 0.0,
+    "upres": 1,
+    "height": 0.8,
+    "buoyancy": -6.0,
+    "vorticity_confinement": 0.35,
+    "turbulence": 0.25,
+    "turbulence_scale": 0.08,
+    "turbulence_max_speed": 0.35,
+    "warming_rate": 0.8,
+    "dew_point": 0.01,
+    "evaporation_rate": 0.0,
+    "dissipation": 0.08,
+    "air_drag": 1.2,
+    "max_speed": 2.0,
+    "sponge_width": 0.06
+  },
+  "terrain": [
+    {
+      "kind": "cylinder",
+      "center": [
+        0.03,
+        0.36
+      ],
+      "radius": 0.05,
+      "height": 0.318,
+      "inner_radius": 0.042,
+      "inner_height": 0.306
+    }
+  ],
+  "obstacles": [
+    {
+      "kind": "cylinder",
+      "size": [
+        0.008,
+        0.008
+      ],
+      "height": 0.075,
+      "keyframes": [
+        {
+          "frame": 1,
+          "position": [
+            0.08,
+            0.36
+          ],
+          "elevation": 0.322,
+          "rotation": [
+            0.0,
+            0.0,
+            98.0
+          ]
+        }
+      ]
+    }
+  ],
+  "emitters": [
+    {
+      "kind": "disc",
+      "position": [
+        0.002,
+        0.36
+      ],
+      "elevation": 0.312,
+      "radius": 0.006,
+      "flow_rate": 2e-05
+    }
+  ],
+  "fans": [
+    {
+      "position": [
+        -0.45,
+        0.55,
+        0.36
+      ],
+      "direction": [
+        1.0,
+        0.0,
+        0.0
+      ],
+      "radius": 0.25,
+      "speed": 0.35,
+      "length": 1.0,
+      "spread": 0.1,
+      "start_frame": 88,
+      "end_frame": 104
+    }
+  ],
+  "look": {
+    "density": 60.0,
+    "smokeAmount": 0.0,
+    "slabErosion": 0.0,
+    "slabWarp": 0.0,
+    "floorShadow": 0.0,
+    "floorBounce": 0.0,
+    "stepSize": 0.003,
+    "maxSteps": 2400,
+    "lightIntensity": 10.0,
+    "ambientIntensity": 0.3,
+    "msContribution": 0.3,
+    "phaseForward": 0.65
+  }
+}

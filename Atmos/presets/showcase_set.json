@@ -1,0 +1,56 @@
+{
+  "name": "showcase_set",
+  "description": "Shared set for comparing presets: bowl, pillar and block on a 2.4 x 2.4 m floor; camera presets_cam.",
+  "domain": {
+    "origin_x": -1.2,
+    "origin_z": -1.2,
+    "size_x": 2.4,
+    "size_z": 2.4,
+    "resolution_x": 240
+  },
+  "boundaries": {
+    "x_min": "open",
+    "x_max": "open",
+    "z_min": "open",
+    "z_max": "open"
+  },
+  "terrain": [
+    {
+      "kind": "cylinder",
+      "center": [
+        -0.45,
+        -0.4
+      ],
+      "radius": 0.22,
+      "height": 0.2,
+      "inner_radius": 0.19,
+      "inner_height": 0.04
+    },
+    {
+      "kind": "cylinder",
+      "center": [
+        0.35,
+        -0.45
+      ],
+      "radius": 0.09,
+      "height": 0.6
+    },
+    {
+      "kind": "box",
+      "center": [
+        0.05,
+        0.35
+      ],
+      "size": [
+        0.25,
+        0.25
+      ],
+      "height": 0.3
+    }
+  ],
+  "output": {
+    "frames": 168,
+    "fps": 24.0,
+    "advect_period": 48
+  }
+}

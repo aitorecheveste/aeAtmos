@@ -1,0 +1,59 @@
+{
+  "label": "Fog Bank",
+  "label_es": "Banco de niebla",
+  "description": "A thick, slow wall of fog 30-40 cm high rolling in from one side, with big soft billows.",
+  "slab": {
+    "voxel_size": 0.0125,
+    "cfl": 0.5,
+    "density_limiter": "superbee",
+    "thermal": true,
+    "thinning": 0.0,
+    "upres": 2,
+    "upres_turbulence": 1.5,
+    "upres_scale": 0.15,
+    "height": 0.6,
+    "buoyancy": 1.5,
+    "vorticity_confinement": 0.25,
+    "turbulence": 0.5,
+    "turbulence_scale": 0.35,
+    "turbulence_max_speed": 0.15,
+    "warming_rate": 0.02,
+    "dew_point": 0.15,
+    "evaporation_rate": 1.0,
+    "dissipation": 0.01,
+    "emitter_height": 0.35,
+    "upres_height": 0.4
+  },
+  "emitters": [
+    {
+      "kind": "line",
+      "position": [
+        -0.95,
+        -0.95
+      ],
+      "line_end": [
+        -0.95,
+        0.95
+      ],
+      "radius": 0.1,
+      "flow_rate": 0.12,
+      "velocity": [
+        0.18,
+        0.0
+      ],
+      "profile": "flat"
+    }
+  ],
+  "look": {
+    "density": 35.0,
+    "smokeThreshold": 0.2,
+    "smokeSharpness": 1.4,
+    "smokeCalm": 0.7,
+    "smokeCalmSpeed": 0.25,
+    "smokeFlatten": 2.5,
+    "smokeScale": 2.0,
+    "lightIntensity": 7.5,
+    "ambientIntensity": 0.5,
+    "msContribution": 0.6
+  }
+}

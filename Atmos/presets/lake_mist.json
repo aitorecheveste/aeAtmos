@@ -1,0 +1,87 @@
+{
+  "label": "Lake Mist",
+  "label_es": "Niebla de lago",
+  "description": "A thin, translucent sheet of mist forming over the whole surface and drifting slowly in a light breeze.",
+  "slab": {
+    "voxel_size": 0.0125,
+    "cfl": 0.5,
+    "density_limiter": "superbee",
+    "thermal": true,
+    "thinning": 0.0,
+    "upres": 2,
+    "upres_turbulence": 1.5,
+    "upres_scale": 0.15,
+    "height": 0.2,
+    "buoyancy": 1.0,
+    "vorticity_confinement": 0.1,
+    "turbulence": 0.15,
+    "turbulence_scale": 0.4,
+    "turbulence_max_speed": 0.06,
+    "warming_rate": 0.01,
+    "dew_point": 0.12,
+    "evaporation_rate": 0.6,
+    "dissipation": 0.005,
+    "emitter_height": 0.04,
+    "upres_height": 0.12
+  },
+  "initial_fog": [
+    {
+      "x_range": [
+        -1.2,
+        1.2
+      ],
+      "z_range": [
+        -1.2,
+        1.2
+      ],
+      "depth": 0.03,
+      "coldness": 0.5,
+      "depth_noise": 0.6,
+      "noise_scale": 0.9,
+      "edge": 0.3
+    }
+  ],
+  "fans": [
+    {
+      "position": [
+        -1.25,
+        0.06,
+        0.0
+      ],
+      "direction": [
+        1.0,
+        0.0,
+        0.1
+      ],
+      "radius": 0.9,
+      "speed": 0.06,
+      "length": 2.5,
+      "spread": 0.0
+    }
+  ],
+  "look": {
+    "density": 8.0,
+    "smokeThreshold": 0.25,
+    "smokeSharpness": 1.5,
+    "smokeCalm": 0.5,
+    "smokeCalmSpeed": 0.1,
+    "smokeFlatten": 8.0,
+    "smokeScale": 1.2,
+    "lightIntensity": 5.5,
+    "ambientIntensity": 0.7,
+    "msContribution": 0.6,
+    "phaseForward": 0.6
+  },
+  "emitters": [
+    {
+      "kind": "disc",
+      "position": [
+        0.0,
+        0.0
+      ],
+      "radius": 1.4,
+      "flow_rate": 0.006,
+      "profile": "flat"
+    }
+  ]
+}

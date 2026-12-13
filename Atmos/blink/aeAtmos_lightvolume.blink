@@ -1,0 +1,137 @@
+// aeAtmos_lightvolume.blink
+// Pre-pass for the slab (volumeMode 1): for every slab voxel, marches towards the light through the coarse
+// fog density, and straight up for ambient occlusion. Output is an atlas with the same layout as the slab atlas:
+// R = fog optical depth to the light, G = fog optical depth upwards,
+// B = soft visibility of the light past the terrain and obstacles (premultiplied by A), A = 1 in fluid, 0 in solids.
+// The render kernel divides B by the interpolated A, so solid voxels never bleed into the fog next to them.
+
+kernel aeAtmosLightVolume : ImageComputationKernel<ePixelWise>
+{
+  Image<eRead, eAccessRandom, eEdgeClamped> slab;
+  Image<eRead, eAccessRandom, eEdgeClamped> scene;
+  Image<eWrite> dst;
+
+  param:
+    float2 domainOrigin;
+    float3 lightDir;
+    float density;
+    float slabVoxel;
+    int slabSizeY;
+    int slabSizeZ;
+    int slabSizeX;
+    int slabColumns;
+    float stepScale;
+    float shadowSoftness;
+
+  local:
+    float3 towardsLight;
+    float slabHeight;
+
+  void define()
+  {
+    defineParam(domainOrigin, "domainOrigin", float2(-1.5f, -1.5f));
+    defineParam(lightDir, "lightDir", float3(-0.65f, 0.7f, -0.3f));
+    defineParam(density, "density", 30.0f);
+    defineParam(slabVoxel, "slabVoxel", 0.0125f);
+    defineParam(slabSizeY, "slabSizeY", 36);
+    defineParam(slabSizeZ, "slabSizeZ", 240);
+    defineParam(slabSizeX, "slabSizeX", 240);
+    defineParam(slabColumns, "slabColumns", 8);
+    defineParam(stepScale, "stepScale", 1.0f);
+    defineParam(shadowSoftness, "shadowSoftness", 0.04f);
+  }
+
+  void init()
+  {
+    towardsLight = normalize(lightDir);
+    slabHeight = float(slabSizeY) * slabVoxel;
+  }
+
+  float concentrationAt(float3 voxel)
+  {
+    float clampedY = clamp(voxel.y, 0.0f, float(slabSizeY - 1));
+    int slice0 = int(floor(clampedY));
+    int slice1 = min(slice0 + 1, slabSizeY - 1);
+    float blendY = clampedY - float(slice0);
+    float clampedX = clamp(voxel.x, 0.0f, float(slabSizeX - 1));
+    float clampedZ = clamp(voxel.z, 0.0f, float(slabSizeZ - 1));
+    float a = bilinear(slab, float((slice0 % slabColumns) * slabSizeX) + clampedX, float((slice0 / slabColumns) * slabSizeZ) + clampedZ).x;
+    float b = bilinear(slab, float((slice1 % slabColumns) * slabSizeX) + clampedX, float((slice1 / slabColumns) * slabSizeZ) + clampedZ).x;
+    return a + (b - a) * blendY;
+  }
+
+  float groundAt(float3 voxel)
+  {
+    int column = int(clamp(floor(voxel.x + 0.5f), 0.0f, float(slabSizeX - 1)));
+    int row = int(clamp(floor(voxel.z + 0.5f), 0.0f, float(slabSizeZ - 1)));
+    return scene(column, row).x;
+  }
+
+  float smoothGroundAt(float3 voxel)
+  {
+    return bilinear(scene, clamp(voxel.x, 0.0f, float(slabSizeX - 1)), clamp(voxel.z, 0.0f, float(slabSizeZ - 1))).x;
+  }
+
+  float solidVisibility(float3 voxel)
+  {
+    float visibility = 1.0f;
+    for (int i = 1; i < 256; i++)
+    {
+      float travelled = float(i) * slabVoxel;
+      float3 position = voxel + towardsLight * float(i);
+      float y = (position.y + 0.5f) * slabVoxel;
+      if (y > 3.0f) break;
+      if (position.x < -1.0f || position.z < -1.0f || position.x > float(slabSizeX) || position.z > float(slabSizeZ)) break;
+      float clearance = y - smoothGroundAt(position);
+      visibility = min(visibility, clamp(clearance / (shadowSoftness * travelled + 1e-3f), 0.0f, 1.0f));
+      if (visibility <= 0.0f) break;
+    }
+    return visibility;
+  }
+
+  void process(int2 pos)
+  {
+    int column = pos.x / slabSizeX;
+    int row = pos.y / slabSizeZ;
+    int slice = row * slabColumns + column;
+    if (slice >= slabSizeY)
+    {
+      dst() = float4(0.0f, 0.0f, 0.0f, 0.0f);
+      return;
+    }
+    float3 voxel = float3(float(pos.x - column * slabSizeX), float(slice), float(pos.y - row * slabSizeZ));
+    float worldY = (voxel.y + 0.5f) * slabVoxel;
+    if (worldY < groundAt(voxel))
+    {
+      dst() = float4(0.0f, 0.0f, 0.0f, 0.0f);
+      return;
+    }
+
+    float visibility = solidVisibility(voxel);
+    if (concentrationAt(voxel) < 0.001f && concentrationAt(voxel + float3(0.0f, -1.0f, 0.0f)) < 0.001f)
+    {
+      dst() = float4(0.0f, 0.0f, visibility, 1.0f);
+      return;
+    }
+    float step = stepScale;
+    float lightDepth = 0.0f;
+    float3 position = voxel;
+    for (int i = 0; i < 512; i++)
+    {
+      position += towardsLight * step;
+      float y = (position.y + 0.5f) * slabVoxel;
+      if (y > slabHeight + slabVoxel) break;
+      if (position.x < -1.0f || position.z < -1.0f || position.x > float(slabSizeX) || position.z > float(slabSizeZ)) break;
+      lightDepth += concentrationAt(position) * density * step * slabVoxel;
+    }
+
+    float upDepth = 0.0f;
+    for (int j = 1; j < 512; j++)
+    {
+      float3 above = voxel + float3(0.0f, float(j), 0.0f);
+      if (above.y > float(slabSizeY - 1)) break;
+      upDepth += concentrationAt(above) * density * slabVoxel;
+    }
+    dst() = float4(lightDepth, upDepth, visibility, 1.0f);
+  }
+};

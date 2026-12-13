@@ -1,0 +1,139 @@
+{
+  "label": "Window Haze",
+  "label_es": "Bruma de interior",
+  "description": "A faint room haze that softens the background and reveals a shaft of light from a high window; it drifts slowly, and a walker crossing the shaft leaves a wake that fades away.",
+  "boundaries": {
+    "x_min": "closed",
+    "x_max": "closed",
+    "z_min": "closed",
+    "z_max": "closed"
+  },
+  "slab": {
+    "voxel_size": 0.0125,
+    "cfl": 0.5,
+    "density_limiter": "van_leer",
+    "thermal": false,
+    "thinning": 0.0,
+    "upres": 1,
+    "height": 0.8,
+    "buoyancy": 0.0,
+    "vorticity_confinement": 0.12,
+    "turbulence": 0.06,
+    "turbulence_scale": 0.4,
+    "turbulence_max_speed": 0.05,
+    "dissipation": 0.0,
+    "air_drag": 0.3,
+    "sponge_width": 0.2
+  },
+  "terrain": [
+    {
+      "kind": "box",
+      "center": [
+        0.0,
+        -1.235
+      ],
+      "size": [
+        2.6,
+        0.07
+      ],
+      "height": 2.0
+    },
+    {
+      "kind": "box",
+      "center": [
+        -1.235,
+        0.0
+      ],
+      "size": [
+        0.07,
+        2.6
+      ],
+      "height": 2.0
+    }
+  ],
+  "initial_fog": [
+    {
+      "x_range": [
+        -1.2,
+        1.2
+      ],
+      "z_range": [
+        -1.2,
+        1.2
+      ],
+      "depth": 0.8,
+      "density": 0.6,
+      "density_noise": 0.85,
+      "noise_scale": 0.22
+    }
+  ],
+  "fans": [
+    {
+      "position": [
+        -1.25,
+        0.4,
+        -0.2
+      ],
+      "direction": [
+        1.0,
+        0.0,
+        0.25
+      ],
+      "radius": 1.3,
+      "speed": 0.04,
+      "length": 2.8,
+      "spread": 0.0
+    }
+  ],
+  "props": [
+    {
+      "type": "walker",
+      "start_frame": 70,
+      "end_frame": 150,
+      "start_x": 1.15,
+      "end_x": -1.1,
+      "path_z": 0.05
+    }
+  ],
+  "look_scene": {
+    "lightDir": [
+      -0.75,
+      0.6,
+      -0.3
+    ],
+    "setLightIntensity": 1.4
+  },
+  "look": {
+    "windowLight": 1,
+    "windowCentre": [
+      -1.2,
+      1.48,
+      -0.49
+    ],
+    "windowNormal": [
+      1.0,
+      0.0,
+      0.0
+    ],
+    "windowSize": [
+      0.55,
+      0.7
+    ],
+    "windowMullion": 0.05,
+    "windowSoftness": 0.012,
+    "windowRoom": 0.32,
+    "density": 0.35,
+    "smokeAmount": 0.0,
+    "slabErosion": 0.0,
+    "slabWarp": 0.0,
+    "floorShadow": 0.0,
+    "floorBounce": 0.0,
+    "stepSize": 0.02,
+    "lightIntensity": 16.0,
+    "ambientIntensity": 0.4,
+    "msContribution": 0.3,
+    "phaseForward": 0.7,
+    "phaseBlend": 0.85,
+    "detailedLightSteps": 0
+  }
+}
