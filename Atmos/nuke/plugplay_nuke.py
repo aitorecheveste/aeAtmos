@@ -352,11 +352,11 @@ def link_scene(group, version_dir=None):
 
 def light_from_hdri(group):
     """Analyse the HDRI (aeatmos hdri) into sun, sky and ground; kept on the node and applied to the render."""
-    path = group["hdri"].evaluate()
+    import aeatmos_nuke
+    path = aeatmos_nuke.path_value(group["hdri"])
     if not path or not os.path.isfile(path):
         group["hdri_lighting"].setValue("")
         return None
-    import aeatmos_nuke
     command = aeatmos_nuke.simulator_command(group) + ["hdri", path, "--yaw", str(group["hdri_yaw"].value()), "--json"]
     environment = {key: value for key, value in os.environ.items() if not key.startswith("PYTHON")}
     result = subprocess.run(command, cwd=aeatmos_nuke.PROJECT_ROOT, capture_output=True, text=True, env=environment,

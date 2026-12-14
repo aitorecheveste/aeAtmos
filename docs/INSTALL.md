@@ -1,4 +1,4 @@
-# aeAtmos 1.0 installer
+# aeAtmos 1.0.1 installer
 
 Extract the entire archive and open the installer for your system:
 
@@ -17,7 +17,19 @@ The installer sets up a private Python 3.11 environment with PyTorch, NumPy and 
 
 The simulation runs on the GPU: Metal on Apple Silicon, CUDA on Windows and Linux with an NVIDIA card and an up-to-date driver. Without an NVIDIA GPU it runs on the CPU, much more slowly.
 
-For scripted installations, run the launcher with `--yes --nuke-dir "/path/to/.nuke"` and, optionally, `--data-dir "/path/to/dependencies"` and `--python "/path/to/python3.11"`. The installer creates an isolated environment even when a base interpreter is supplied.
+For scripted installations, run the launcher with `--yes --nuke-dir "/path/to/.nuke"` and, optionally, `--data-dir "/path/to/dependencies"` and `--python "/path/to/python3.11"`. The installer creates an isolated environment even when a base interpreter is supplied. It exits with a non-zero code if anything fails.
+
+## Updating
+
+Run the new version's installer over the old one. 1.0.x versions share the Python environment, so PyTorch is not downloaded again.
+
+## Uninstalling
+
+Run the launcher with `--uninstall` (add `--yes` to skip the question and `--nuke-dir` if you installed into another folder). It removes the aeAtmos blocks from `init.py`/`menu.py` and the aeAtmos plug-in folder. The Python environment is kept unless you add `--remove-data`. Simulation caches are never deleted.
+
+## Terminal mode and render farms
+
+The render is a GPU BlinkScript kernel. Start Nuke with `--gpu` in terminal or render mode, for example `Nuke -t --gpu script.py` or `Nuke -x --gpu script.nk`. Without it, Nuke compiles the kernel for the CPU, which does not finish in a reasonable time; aeAtmos stops with a message instead. The simulation itself can run on any machine with the installed environment: use **Export for farm** in **Setup → Cache**.
 
 ## Also in this package
 

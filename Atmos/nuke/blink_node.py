@@ -35,7 +35,24 @@ def kernel_name(source):
     return match.group(1)
 
 
+GPU_REQUIRED = (
+    "aeAtmos: Nuke is running in terminal mode without --gpu. The aeAtmos render kernel would be compiled for the "
+    "CPU, which takes far too long (Nuke appears to hang). Start Nuke with --gpu, e.g. `Nuke -t --gpu script.py` or "
+    "`Nuke -x --gpu script.nk`. Set AEATMOS_ALLOW_CPU_BLINK=1 to try the CPU anyway.")
+
+
+def terminal_without_gpu():
+    """True in terminal/render mode (-t, -x) when Nuke was not started with --gpu, so BlinkScript compiles for CPU.
+    The CPU compile of the render kernel was measured to stall: >30 min on Windows (Nuke 16.0), >10 min on macOS
+    (Nuke 15.1, M1 Pro)."""
+    if nuke.GUI or os.environ.get("AEATMOS_ALLOW_CPU_BLINK") == "1":
+        return False
+    return not any(arg == "--gpu" or arg.startswith("--gpu=") for arg in getattr(nuke, "rawArgs", []))
+
+
 def create_blink_node(kernel_path, node_name, params=None, use_gpu=True):
+    if terminal_without_gpu():
+        raise RuntimeError(GPU_REQUIRED)
     with open(kernel_path) as kernel_file:
         source = kernel_file.read()
     name = kernel_name(source)

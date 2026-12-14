@@ -12,25 +12,83 @@ from pathlib import Path
 
 BEGIN = "# BEGIN aeAtmos"
 END = "# END aeAtmos"
-BLOCK = re.compile(rf"(?ms)^{BEGIN}\n.*?^{END}$")
+BLOCK = re.compile(rf"(?s){BEGIN}\r?\n.*?{END}")
+# The block as appended by install: a separating line break, the block, a final line break. Removing exactly this
+# restores the original bytes. 1.0 installs added an extra blank line after stripping the file's tail; that shape
+# is matched too.
+APPENDED_BLOCK = re.compile(rf"(?s)(?:\r?\n)?{BEGIN}\r?\n.*?{END}(?:\r?\n)?")
 WALK = "for root, dirs, files in os.walk(dirname):\n    nuke.pluginAddPath(root)"
 PRUNED_WALK = "for root, dirs, files in os.walk(dirname):\n    if 'Atmos' in dirs:\n        dirs.remove('Atmos')\n    nuke.pluginAddPath(root)"
 
 
-def startup_content(path, code, prune=False):
+def _read_text(path):
+    """Text of `path` exactly as stored (no line-ending normalisation), its encoding and its main line ending."""
     original = path.read_bytes() if path.is_file() else b""
     encoding = "utf-8-sig" if original.startswith(b"\xef\xbb\xbf") else "utf-8"
-    newline = "\r\n" if b"\r\n" in original else "\n"
-    text = original.decode(encoding).replace("\r\n", "\n")
+    text = original.decode(encoding)
+    return text, encoding, "\r\n" if "\r\n" in text else "\n"
+
+
+def _swap_walk(text, old, new):
+    for newline in ("\r\n", "\n"):
+        text = text.replace(old.replace("\n", newline), new.replace("\n", newline))
+    return text
+
+
+def startup_content(path, code, prune=False):
+    """Add (or update) the aeAtmos block without touching the rest of the file: line endings, trailing blank lines
+    and encoding stay as they were, so remove_block_content() can restore the original bytes."""
+    text, encoding, newline = _read_text(path)
     if prune:
-        text = text.replace(WALK, PRUNED_WALK)
-    block = f"{BEGIN}\n{code}\n{END}"
+        text = _swap_walk(text, WALK, PRUNED_WALK)
+    block = f"{BEGIN}\n{code}\n{END}".replace("\n", newline)
     if BLOCK.search(text):
         text = BLOCK.sub(lambda _: block, text, count=1)
+    elif text:
+        text = text + ("" if text.endswith("\n") else newline) + newline + block + newline
     else:
-        text = f"{text.rstrip()}\n\n{block}\n" if text else f"{block}\n"
-    compile(text, str(path), "exec")
-    return text.replace("\n", newline).encode(encoding)
+        text = block + newline
+    compile(text.replace("\r\n", "\n"), str(path), "exec")
+    return text.encode(encoding)
+
+
+def remove_block_content(path, unprune=False):
+    """`path`'s bytes without the aeAtmos block (and, for the suite init.py, without the Atmos pruning), or None
+    when nothing changes. Everything else is kept byte for byte."""
+    if not path.is_file():
+        return None
+    text, encoding, _ = _read_text(path)
+    cleaned = APPENDED_BLOCK.sub("", text, count=1)
+    if unprune:
+        cleaned = _swap_walk(cleaned, PRUNED_WALK, WALK)
+    if cleaned == text:
+        return None
+    if not cleaned.strip():
+        return b""
+    compile(cleaned.replace("\r\n", "\n"), str(path), "exec")
+    return cleaned.encode(encoding)
+
+
+def uninstall(nuke_dir, suite, atmos, log=print):
+    """Undo install(): remove the aeAtmos blocks and the plug-in folder. Returns the removed runtime settings."""
+    settings = {}
+    installation = atmos / "installation.json"
+    if installation.is_file():
+        settings = json.loads(installation.read_text(encoding="utf-8"))
+    for path, unprune in ((nuke_dir / "init.py", False), (suite / "init.py", True), (suite / "menu.py", False)):
+        content = remove_block_content(path, unprune)
+        if content is None:
+            continue
+        if content:
+            write_atomic(path, content)
+            log(f"Removed the aeAtmos block from {path}")
+        else:
+            path.unlink()
+            log(f"Removed {path} (it only held aeAtmos)")
+    if atmos.is_dir():
+        shutil.rmtree(atmos)
+        log(f"Removed {atmos}")
+    return settings
 
 
 def write_atomic(path, content):

@@ -19,11 +19,16 @@ if (-not (Test-Path $uv)) {
     Write-Host "Downloading the installer helper..."
     [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
     Invoke-WebRequest -UseBasicParsing -Uri "https://github.com/astral-sh/uv/releases/download/$uvVersion/uv-$target.zip" -OutFile $archive
-    if ((Get-FileHash -Algorithm SHA256 $archive).Hash.ToLower() -ne $sha) {
+    $hasher = [Security.Cryptography.SHA256]::Create()
+    $stream = [IO.File]::OpenRead($archive)
+    try { $hash = ([BitConverter]::ToString($hasher.ComputeHash($stream)) -replace "-", "").ToLower() } finally { $stream.Dispose() }
+    if ($hash -ne $sha) {
         Write-Error "The installer helper download is corrupted. Run the installer again."
     }
     $extracted = Join-Path $downloads "uv"
-    Expand-Archive -Force -Path $archive -DestinationPath $extracted
+    if (Test-Path $extracted) { Remove-Item -Recurse -Force $extracted }
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    [IO.Compression.ZipFile]::ExtractToDirectory($archive, $extracted)
     Copy-Item (Get-ChildItem -Recurse -Path $extracted -Filter "uv.exe" | Select-Object -First 1).FullName $uv
 }
 

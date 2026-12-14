@@ -13,9 +13,11 @@ from dataclasses import dataclass
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from install_nuke import install as install_nuke  # noqa: E402
+from install_nuke import install as install_nuke, uninstall as uninstall_nuke  # noqa: E402
 
-VERSION = "1.0"
+VERSION = "1.0.1"
+RUNTIME_VERSION = "1.0"  # Python/PyTorch environment; 1.0.x releases share it, so updates skip the large download.
+NOISE_ATLAS = Path("nuke") / "resources" / "aeatmos_noise_atlas.exr"
 PACKAGE_ROOT = Path(__file__).resolve().parent.parent
 SOURCE = PACKAGE_ROOT / "Atmos"
 SUITE_NAME = "Aitor_Echeveste"
@@ -73,12 +75,12 @@ def resolve_layout(nuke_dir: Path) -> Layout:
 
 def default_runtime(layout: Layout) -> Path:
     if platform.system() == "Windows" and os.environ.get("LOCALAPPDATA"):
-        return Path(os.environ["LOCALAPPDATA"]) / "aeAtmos" / VERSION
+        return Path(os.environ["LOCALAPPDATA"]) / "aeAtmos" / RUNTIME_VERSION
     return layout.atmos / ".runtime"
 
 
 def runtime_for_choice(chosen: Path | None, layout: Layout) -> Path:
-    return chosen / "aeAtmos-runtime" / VERSION if chosen else default_runtime(layout)
+    return chosen / "aeAtmos-runtime" / RUNTIME_VERSION if chosen else default_runtime(layout)
 
 
 def venv_python(runtime: Path) -> Path:
@@ -132,20 +134,24 @@ def install(layout: Layout, runtime: Path, uv: Path, python_cache: Path | None, 
     })
     uv_command = [str(runtime_uv), "--no-config"]
     if base_python is None:
-        log("Installing Python 3.11…")
+        log("Installing Python 3.11...")
         run_step(uv_command + ["python", "install", "3.11", "--no-bin"], environment, log)
         found = subprocess.run(uv_command + ["python", "find", "3.11", "--managed-python", "--no-project"],
                                env=environment, capture_output=True, text=True, check=True,
                                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         base_python = Path(found.stdout.strip())
-    log("Installing the simulation dependencies (PyTorch is large, this can take several minutes)…")
+    log("Installing the simulation dependencies (PyTorch is large, this can take several minutes)...")
     run_step(uv_command + ["sync", "--project", str(SOURCE), "--python", str(base_python), "--no-python-downloads",
                            "--locked", "--no-dev", "--no-install-project"], environment, log)
     python = venv_python(runtime)
     probe = ("import numpy, OpenEXR, torch; "
              "print('device:', 'cuda' if torch.cuda.is_available() else 'mps' if torch.backends.mps.is_available() else 'cpu')")
     run_step([str(python), "-I", "-c", probe], environment, log)
-    log("Adding aeAtmos to Nuke…")
+    if not (SOURCE / NOISE_ATLAS).is_file():
+        log("Generating the render noise atlas (one time, under a minute)...")
+        run_step([str(python), "-I", str(SOURCE / "run_simulator.py"), "noise-atlas", "--out", str(SOURCE / NOISE_ATLAS)],
+                 environment, log)
+    log("Adding aeAtmos to Nuke...")
     install_nuke(layout.nuke_dir, layout.suite, layout.atmos, downloads, python, SOURCE)
     log(f"Installed in {layout.atmos}")
     return python
@@ -289,6 +295,38 @@ def ask_path(prompt: str, default: Path) -> Path:
     return Path(answer).expanduser() if answer else default
 
 
+def remove_runtime(settings: dict, log) -> None:
+    """Delete the private Python/PyTorch environment recorded at install time (its aeAtmos-runtime version folder)."""
+    python = settings.get("python")
+    if not python:
+        log("No environment was recorded; nothing else to remove.")
+        return
+    runtime = Path(python).parent.parent.parent  # <runtime>/venv/{bin|Scripts}/python
+    if not (runtime / "venv").is_dir() or not (runtime / "bin").is_dir():
+        log(f"Not removing {runtime}: it does not look like an aeAtmos environment.")
+        return
+    shutil.rmtree(runtime)
+    log(f"Removed {runtime}")
+    if runtime.parent.name == "aeAtmos-runtime" and not any(runtime.parent.iterdir()):
+        runtime.parent.rmdir()
+
+
+def run_uninstall(options) -> int:
+    layout = resolve_layout(options.nuke_dir or default_nuke_dir())
+    print(f"aeAtmos {VERSION} uninstaller: {layout.atmos}")
+    if not options.yes and input("Remove aeAtmos from this Nuke folder? [y/N] ").strip().lower() != "y":
+        print("Nothing removed.")
+        return 1
+    settings = uninstall_nuke(layout.nuke_dir, layout.suite, layout.atmos, print)
+    if options.remove_data:
+        remove_runtime(settings, print)
+    elif settings.get("python"):
+        print(f"The Python/PyTorch environment was kept: {Path(settings['python']).parent.parent.parent}\n"
+              "Run again with --remove-data to delete it.")
+    print("aeAtmos is uninstalled. Restart Nuke.")
+    return 0
+
+
 def run_console(options) -> int:
     print(f"aeAtmos {VERSION} installer")
     versions = nuke_versions(find_nuke_installations())
@@ -316,7 +354,11 @@ def main() -> int:
     parser.add_argument("--data-dir", type=Path)
     parser.add_argument("--console", action="store_true")
     parser.add_argument("--yes", action="store_true", help="accept the suggested folders without asking")
+    parser.add_argument("--uninstall", action="store_true", help="remove aeAtmos from the Nuke folder")
+    parser.add_argument("--remove-data", action="store_true", help="with --uninstall, also delete the Python/PyTorch environment")
     options = parser.parse_args()
+    if options.uninstall:
+        return run_uninstall(options)
     if system_key() not in SUPPORTED:
         print(f"aeAtmos {VERSION} supports Apple Silicon Macs, Windows x64 and Linux; this is {platform.system()} "
               f"{platform.machine()}.", file=sys.stderr)

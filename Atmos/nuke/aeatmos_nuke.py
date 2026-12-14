@@ -25,7 +25,7 @@ from aeatmos import artist_settings, cache  # noqa: E402
 import plugplay_nuke  # noqa: E402
 
 DISPLAY_NAME = "aeAtmos"
-DISPLAY_VERSION = "1.0"
+DISPLAY_VERSION = "1.0.1"
 AUTHOR = "Aitor Echeveste"
 COPYRIGHT = f"{AUTHOR} © 2026"
 NO_VERSIONS = "(no versions)"
@@ -33,6 +33,7 @@ DEFAULT_SIMULATOR = "uv run aeatmos"
 NO_CONSOLE = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 INSTALLATION = Path(PROJECT_ROOT, "installation.json")
 _RUNNING = {}
+_PROGRESS = {}
 _ACTIVE_SIMULATIONS = []
 _REFRESHING = []
 KERNEL_PATH = os.path.join(PROJECT_ROOT, "blink", "aeAtmos_render_v3.blink")
@@ -109,6 +110,23 @@ DEFAULT_SLAB_LOOK = {"density": 50.0, "slabWarp": 0.03, "smokeAmount": 1.0, "smo
                      "smokeFlatten": 3.5, "smokeCalm": 0.6, "smokeCalmSpeed": 0.35}
 
 
+PATH_KNOBS = ("cache_root", "cache_dir", "sim_config", "hdri")
+
+
+def path_value(knob):
+    """A path knob's value. Plain paths are read raw: Nuke's TCL evaluation turns Windows backslashes into
+    escapes (\\a becomes BEL). Only values holding a TCL expression ([...]) are evaluated."""
+    raw = knob.value().strip()
+    if "[" in raw:
+        return knob.evaluate() or ""
+    return raw
+
+
+def posix(path):
+    """Store paths in knobs with forward slashes, which Nuke and every OS accept."""
+    return str(path).replace("\\", "/")
+
+
 def _register_layers():
     for layer in CACHE_LAYERS + ("noise", "slab", "fine"):
         nuke.Layer(layer, ["%s.red" % layer, "%s.green" % layer, "%s.blue" % layer, "%s.alpha" % layer])
@@ -183,7 +201,7 @@ def create_aeatmos():
     plugplay_nuke.add_setup_knobs(group)
     group.addKnob(nuke.Text_Knob("cache_divider", "Cache"))
     group.addKnob(nuke.File_Knob("cache_root", "cache root"))
-    group["cache_root"].setValue(str(default_cache_root()))
+    group["cache_root"].setValue(posix(default_cache_root()))
     group.addKnob(nuke.String_Knob("cache_name", "scene name"))
     group.addKnob(nuke.Enumeration_Knob("version", "version", [NO_VERSIONS]))
     group.addKnob(nuke.PyScript_Knob("refresh_versions", "Refresh", "import aeatmos_nuke; aeatmos_nuke.refresh_versions(nuke.thisNode())"))
@@ -362,6 +380,14 @@ def knob_changed(group, knob):
         mark_simulation_changed(group)
     elif knob.name() == "units":
         group["custom_units"].setVisible(knob.value() == "custom")
+    elif knob.name() in PATH_KNOBS and "\\" in knob.value() and "[" not in knob.value():
+        _REFRESHING.append(True)
+        try:
+            knob.setValue(posix(knob.value()))
+        finally:
+            _REFRESHING.pop()
+        if knob.name() == "cache_root":
+            refresh_versions(group)
     elif knob.name() in ("cache_root", "cache_name"):
         refresh_versions(group)
     elif knob.name() == "version" and knob.value() != NO_VERSIONS:
@@ -380,7 +406,7 @@ def default_cache_root():
 
 
 def _scene_dir(group):
-    return cache.cache_root(group["cache_root"].evaluate() or default_cache_root()) / group["cache_name"].value()
+    return cache.cache_root(path_value(group["cache_root"]) or default_cache_root()) / group["cache_name"].value()
 
 
 def refresh_versions(group, select=None):
@@ -405,9 +431,9 @@ def refresh_versions(group, select=None):
 
 
 def open_folder(group):
-    folder = group["cache_dir"].evaluate() or str(_scene_dir(group))
+    folder = path_value(group["cache_dir"]) or str(_scene_dir(group))
     if not os.path.isdir(folder):
-        folder = str(cache.cache_root(group["cache_root"].evaluate() or default_cache_root()))
+        folder = str(cache.cache_root(path_value(group["cache_root"]) or default_cache_root()))
     os.makedirs(folder, exist_ok=True)
     if sys.platform == "darwin":
         subprocess.Popen(["open", folder])
@@ -438,7 +464,7 @@ def simulator_command(group):
 def export_for_farm(group):
     """Reserve the next version with sim.json and a farm script (simulate.sh, or simulate.bat on Windows; no Nuke needed)."""
     simulator = simulator_command(group)
-    config_path = group["sim_config"].evaluate()
+    config_path = path_value(group["sim_config"])
     if not config_path:
         if not group["cache_name"].value():
             group["cache_name"].setValue(group.name())
@@ -453,7 +479,7 @@ def export_for_farm(group):
         raise RuntimeError("aeAtmos: sim config override %s not found" % config_path)
     group["cache_name"].setValue(_config_name(config_path))
     command = simulator + ["prepare", "--config", config_path,
-                           "--cache-root", str(cache.cache_root(group["cache_root"].evaluate() or default_cache_root())),
+                           "--cache-root", str(cache.cache_root(path_value(group["cache_root"]) or default_cache_root())),
                            "--command", json.dumps(simulator)]
     environment = {key: value for key, value in os.environ.items() if not key.startswith("PYTHON")}
     result = subprocess.run(command, cwd=PROJECT_ROOT, capture_output=True, text=True, env=environment,
@@ -466,8 +492,25 @@ def export_for_farm(group):
     return script
 
 
+def _cache_location(group, cache_dir):
+    """How to write `cache_dir` into knobs: relative to an expression-driven cache root when it lives under it
+    (keeps scripts like the Showcase portable), otherwise as an absolute path with forward slashes."""
+    version_dir = Path(cache_dir)
+    root_raw = group["cache_root"].value().strip()
+    if "[" in root_raw and cache.version_number(version_dir) is not None:
+        try:
+            same_root = os.path.normcase(os.path.abspath(path_value(group["cache_root"]))) == \
+                os.path.normcase(os.path.abspath(str(version_dir.parent.parent)))
+        except (OSError, ValueError):
+            same_root = False
+        if same_root:
+            return "%s/%s/%s" % (root_raw.rstrip("/"), version_dir.parent.name, version_dir.name), True
+    return posix(cache_dir), False
+
+
 def load_cache(group, cache_dir=None):
-    cache_dir = cache_dir or group["cache_dir"].evaluate()
+    cache_dir = cache_dir or path_value(group["cache_dir"])
+    location, relative = _cache_location(group, cache_dir)
     sim_path = os.path.join(cache_dir, "sim.json")
     if not os.path.isfile(sim_path):
         raise RuntimeError("aeAtmos: no sim.json in %s" % cache_dir)
@@ -481,17 +524,18 @@ def load_cache(group, cache_dir=None):
     with group:
         for name, pattern in (("cache", "aeatmos.####.exr"), ("slab", "aeatmos_slab.####.exr")):
             read = group.node(name)
-            read["file"].setValue(os.path.join(cache_dir, pattern).replace("\\", "/"))
+            read["file"].setValue("%s/%s" % (location, pattern))
             read["first"].setValue(first)
             read["last"].setValue(last)
     slab_config = sim.get("slab") or {}
     fine_file = os.path.join(cache_dir, "aeatmos_fine.%04d.exr" % first)
     use_fine = int(slab_config.get("upres", 1)) > 1 and os.path.isfile(fine_file)
     fog[_knob_name("useFine")].setValue(1 if use_fine else 0)
+    group.node("fine")["disable"].setValue(not use_fine)
     if use_fine:
         with group:
             fine = group.node("fine")
-            fine["file"].setValue(os.path.join(cache_dir, "aeatmos_fine.####.exr").replace("\\", "/"))
+            fine["file"].setValue("%s/aeatmos_fine.####.exr" % location)
             fine["first"].setValue(first)
             fine["last"].setValue(last)
         factor = int(slab_config["upres"])
@@ -519,7 +563,10 @@ def load_cache(group, cache_dir=None):
         fog[_knob_name("slabColumns")].setValue(8)
         size_y = max(4, round(sim["slab"].get("height", 0.6) / voxel))
         rows = -(-size_y // 8)
-        atlas = nuke.addFormat("%d %d 1 aeatmos_light_atlas_%s" % (8 * fog[_knob_name("slabSizeX")].value(), rows * fog[_knob_name("slabSizeZ")].value(), sim.get("name", "cache")))
+        width, height = int(8 * fog[_knob_name("slabSizeX")].value()), int(rows * fog[_knob_name("slabSizeZ")].value())
+        format_name = "aeatmos_light_atlas_%dx%d" % (width, height)
+        atlas = next((fmt for fmt in nuke.formats() if fmt.name() == format_name), None) or \
+            nuke.addFormat("%d %d 1 %s" % (width, height, format_name))
         group.node(LIGHT_KERNEL)["format"].setValue(atlas)
         fog[_knob_name("useLightVolume")].setValue(1)
         fog[_knob_name("detailedLightSteps")].setValue(1)
@@ -531,12 +578,17 @@ def load_cache(group, cache_dir=None):
         fog[_knob_name("skipBlock")].setValue(int(skip_block))
     group["start_frame"].setValue(first)
     group["fps"].setValue(float(output.get("fps", 24.0)))
-    group["cache_dir"].setValue(cache_dir)
+    _REFRESHING.append(True)
+    try:
+        group["cache_dir"].setValue(location)
+    finally:
+        _REFRESHING.pop()
     version_dir = Path(cache_dir)
     if cache.version_number(version_dir) is not None:
         _REFRESHING.append(True)
         try:
-            group["cache_root"].setValue(str(version_dir.parent.parent))
+            if not relative:
+                group["cache_root"].setValue(posix(version_dir.parent.parent))
             group["cache_name"].setValue(version_dir.parent.name)
         finally:
             _REFRESHING.pop()
@@ -610,6 +662,7 @@ def simulate(group, wait=False):
             nuke.message(f"{DISPLAY_NAME} simulation failed.\n{error}")
         finally:
             _RUNNING.pop(output_dir, None)
+            _PROGRESS.pop(output_dir, None)
             _ACTIVE_SIMULATIONS.remove(group)
 
     try:
@@ -618,7 +671,7 @@ def simulate(group, wait=False):
         else:
             status("Preparing scene…")
         simulator = simulator_command(group)
-        config_path = group["sim_config"].evaluate()
+        config_path = path_value(group["sim_config"])
         if config_path:
             if not os.path.isfile(config_path):
                 raise RuntimeError(f"Simulation config not found: {config_path}")
@@ -648,6 +701,7 @@ def simulate(group, wait=False):
         if progress:
             try:
                 progress.attach(process, log_path, finish)
+                _PROGRESS[output_dir] = progress
             except Exception:
                 progress.stop_process(force=True)
                 process.wait()

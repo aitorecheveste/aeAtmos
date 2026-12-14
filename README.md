@@ -4,7 +4,7 @@
 
 aeAtmos simulates low-lying fog, dry ice, haze and smoke for your shot and renders it inside Nuke. The fog follows the floor, pours down steps, flows around your geometry and opens up when something walks through it.
 
-Version 1.0 · by Aitor Echeveste
+Version 1.0.1 · by Aitor Echeveste
 
 ---
 
@@ -36,14 +36,14 @@ Ten starting points, each with physically meaningful controls:
 
 ## Requirements
 
-- **Nuke** with BlinkScript. Developed and tested with Nuke 15.1.
+- **Nuke 15 or 16** with BlinkScript. Tested with Nuke 15.1 (macOS) and Nuke 16.0 (Windows). In terminal or render mode start Nuke with `--gpu`.
 - **Mac** with Apple Silicon, **Windows** x64 or **Linux** x64/ARM64.
 - **GPU:** Metal on Apple Silicon; CUDA on Windows and Linux with an NVIDIA card and an up-to-date driver. Without an NVIDIA GPU the simulation runs on the CPU, much more slowly.
 - An internet connection for the first installation (the installer downloads Python 3.11, PyTorch, NumPy and OpenEXR into a private environment). Several GB of disk space for that environment.
 
 ## Installation
 
-1. Download **`aeAtmos-1.0.zip`** from the [Releases](../../releases) page and extract the whole archive.
+1. Download **`aeAtmos-1.0.1.zip`** from the [Releases](../../releases) page and extract the whole archive.
 2. Open the installer for your system:
    - Mac: `Install aeAtmos (Mac).command`
    - Windows: `Install aeAtmos (Windows).bat`
@@ -53,7 +53,9 @@ Ten starting points, each with physically meaningful controls:
 
 Full details, including unattended installation: [docs/INSTALL.md](docs/INSTALL.md).
 
-> The release ZIP is the supported way to install. The repository source does not include the 10 MB noise atlas (`Atmos/nuke/resources/aeatmos_noise_atlas.exr`); it can be regenerated with `aeatmos noise-atlas` inside the installed environment.
+> The release ZIP is the supported way to install. The repository source does not include the 10 MB noise atlas (`Atmos/nuke/resources/aeatmos_noise_atlas.exr`); the installer generates it when it is missing.
+>
+> To uninstall, run the installer with `--uninstall` (see [docs/INSTALL.md](docs/INSTALL.md)).
 
 ## Quick start
 
