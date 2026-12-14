@@ -82,7 +82,7 @@ class SimulationProgress:
             frame, done, total = map(int, latest.groups())
             device = f" · {self.device}" if self.device else ""
             if done >= total:
-                self.update(99, "Finishing cache…")
+                self.update(99, f"Finishing cache · {done}/{total}{device}")
             else:
                 self.update(min(98, 100 * done // total), f"Simulating frame {frame} · {done}/{total}{device}")
         elif device_seen:

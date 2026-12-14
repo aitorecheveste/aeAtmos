@@ -15,7 +15,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from install_nuke import install as install_nuke, uninstall as uninstall_nuke  # noqa: E402
 
-VERSION = "1.0.1"
+VERSION = "1.0.2"
 RUNTIME_VERSION = "1.0"  # Python/PyTorch environment; 1.0.x releases share it, so updates skip the large download.
 NOISE_ATLAS = Path("nuke") / "resources" / "aeatmos_noise_atlas.exr"
 PACKAGE_ROOT = Path(__file__).resolve().parent.parent

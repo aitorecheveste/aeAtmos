@@ -1,10 +1,10 @@
-# aeAtmos 1.0.1 installer
+# aeAtmos 1.0.2 installer
 
 Extract the entire archive and open the installer for your system:
 
 - **Mac (Apple Silicon):** `Install aeAtmos (Mac).command`
 - **Windows (x64):** `Install aeAtmos (Windows).bat`
-- **Linux (x64 or ARM64):** `Install aeAtmos (Linux).sh`
+- **Linux (x64 or ARM64):** `Install aeAtmos (Linux).sh` (not tested yet)
 
 An internet connection is needed for the first installation.
 
@@ -29,9 +29,11 @@ Run the launcher with `--uninstall` (add `--yes` to skip the question and `--nuk
 
 ## Terminal mode and render farms
 
-The render is a GPU BlinkScript kernel. Start Nuke with `--gpu` in terminal or render mode, for example `Nuke -t --gpu script.py` or `Nuke -x --gpu script.nk`. Without it, Nuke compiles the kernel for the CPU, which does not finish in a reasonable time; aeAtmos stops with a message instead. The simulation itself can run on any machine with the installed environment: use **Export for farm** in **Setup → Cache**.
+The render is a GPU BlinkScript kernel. Start Nuke with `--gpu` in terminal or render mode, for example `Nuke -t --gpu script.py` or `Nuke -x --gpu script.nk`. Without it, Nuke compiles the kernel for the CPU, which does not finish in a reasonable time; aeAtmos stops with a message instead, and scripts that contain aeAtmos nodes are not loaded (`-x` exits with an error). The simulation itself can run on any machine with the installed environment: use **Export for farm** in **Setup → Cache**.
 
 ## Also in this package
+
+- **`LICENSE.md`:** aeAtmos is released under the MIT licence.
 
 - **`Showcase/aeAtmos_Showcase.nk`:** the ten presets set up side by side, each with its scene, camera and lights, next to a reference render of the result. The caches are not included: open the script after installing, select a preset's aeAtmos node and click **Simulate**. Caches are written to `Showcase/aeAtmos_cache`.
 - **`aeAtmos_LLM_Settings.md`:** give this file to an AI assistant together with a description of your shot. It returns a short Python block that sets the controls of the selected aeAtmos node in Nuke's Script Editor.

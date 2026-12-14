@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.0.2 — December 2026
+
+- **Render mode without `--gpu` no longer hangs.** `Nuke -x script.nk` (or a `-t` script that opens a script) with
+  aeAtmos nodes and without `--gpu` waited forever on the CPU compile of the render kernel. Such scripts now fail to
+  load with the `--gpu` message, so a farm job ends with an error instead of hanging.
+- The simulation progress shows the last frame (`24/24`) while the cache is finished.
+- Linux, Nuke 16 on macOS and Nuke 15 on Windows are marked as not tested yet.
+- aeAtmos is now released under the MIT licence (`LICENSE.md`, also in the installer ZIP).
+
 ## 1.0.1 — December 2026
 
 Fixes from the first Windows/CUDA test (Nuke 16.0v6, RTX A6000) and the macOS retest (Nuke 15.1, M1 Pro). Nuke 15

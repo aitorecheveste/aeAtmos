@@ -15,7 +15,7 @@ from pathlib import Path
 
 import nuke
 
-from blink_node import create_blink_node
+from blink_node import GPU_REQUIRED, create_blink_node
 from simulation_progress import SimulationProgress
 
 PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -25,7 +25,7 @@ from aeatmos import artist_settings, cache  # noqa: E402
 import plugplay_nuke  # noqa: E402
 
 DISPLAY_NAME = "aeAtmos"
-DISPLAY_VERSION = "1.0.1"
+DISPLAY_VERSION = "1.0.2"
 AUTHOR = "Aitor Echeveste"
 COPYRIGHT = f"{AUTHOR} © 2026"
 NO_VERSIONS = "(no versions)"
@@ -180,6 +180,11 @@ def repair_noise_paths():
         noise = group.node("noise")
         if noise is not None and noise["file"].value() != NOISE_FILE:
             noise["file"].setValue(NOISE_FILE)
+
+
+def refuse_script_without_gpu():
+    if any("atmos_signature" in group.knobs() for group in nuke.allNodes("Group", recurseGroups=True)):
+        raise RuntimeError(f"{GPU_REQUIRED}\nThis script contains aeAtmos nodes: not loaded.")
 
 
 def create_aeatmos():

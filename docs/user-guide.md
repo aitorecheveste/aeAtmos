@@ -73,3 +73,7 @@ The **Advanced** tab keeps the expert path: a custom simulation JSON instead of 
 ## Settings from a description
 
 [aeAtmos_LLM_Settings.md](aeAtmos_LLM_Settings.md) lists every preset and control for an AI assistant. Give it to the assistant with a description of the shot, select one aeAtmos node and run the returned Python block in Nuke's Script Editor. If the settings change the simulation, the node keeps the current cache until you click **Simulate**. To paste the settings as JSON, use **Setup → Apply Settings**.
+
+## Rendering in terminal mode
+
+The render is a GPU BlinkScript kernel: start Nuke with `--gpu` in terminal or render mode (`Nuke -t --gpu script.py`, `Nuke -x --gpu script.nk`). Without it, scripts that contain aeAtmos nodes are not loaded and `-x` exits with an error instead of hanging on a CPU compile. Simulations for the farm are exported from **Setup → Cache → Export for farm**.
