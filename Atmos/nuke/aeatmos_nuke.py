@@ -25,7 +25,7 @@ from aeatmos import artist_settings, cache  # noqa: E402
 import plugplay_nuke  # noqa: E402
 
 DISPLAY_NAME = "aeAtmos"
-DISPLAY_VERSION = "1.0.2"
+DISPLAY_VERSION = "1.0.3"
 AUTHOR = "Aitor Echeveste"
 COPYRIGHT = f"{AUTHOR} © 2026"
 NO_VERSIONS = "(no versions)"
@@ -618,6 +618,24 @@ def link_camera(group, camera_name=None):
     group["camera_name"].setValue(camera_name)
 
 
+def gpu_fallback_warning(log_path):
+    try:
+        text = log_path.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return ""
+    for line in text.splitlines():
+        if "GPU fallback:" in line:
+            return line.split("GPU fallback:", 1)[1].strip()
+    return ""
+
+
+def solver_failure_summary(code, details):
+    if "no kernel image is available" in details or "CUDA cannot be used" in details:
+        return ("Your NVIDIA GPU is not supported by the installed PyTorch build. Run the aeAtmos installer again: "
+                "it installs the PyTorch build for older GPUs (Maxwell, Pascal, Volta).")
+    return f"Solver exited with code {code}."
+
+
 def simulate(group, wait=False):
     """Simulate into the next free version under the cache root, in the background; the version loads when done.
     Plug & play (preset, controls and inputs) unless `sim config override` names a JSON."""
@@ -654,11 +672,16 @@ def simulate(group, wait=False):
                 load_cache(group, output_dir)
                 if progress:
                     progress.task.setProgress(100)
+                fallback = gpu_fallback_warning(log_path)
+                if fallback:
+                    status(f"Simulated on the CPU · {version_dir.name}")
+                    if running_in_gui:
+                        nuke.message(f"{DISPLAY_NAME} simulated on the CPU.\n{fallback}")
             else:
                 with log_path.open("rb") as log:
                     log.seek(max(0, log_path.stat().st_size - 2000))
                     details = log.read().decode("utf-8", errors="replace").strip()
-                raise RuntimeError(f"Solver exited with code {code}.\n{details}\nLog: {log_path}")
+                raise RuntimeError(f"{solver_failure_summary(code, details)}\n{details}\nLog: {log_path}")
         except Exception as error:
             refresh_versions(group)
             status(f"Simulation failed · {version_dir.name}")

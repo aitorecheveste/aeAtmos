@@ -15,9 +15,30 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from install_nuke import install as install_nuke, uninstall as uninstall_nuke  # noqa: E402
 
-VERSION = "1.0.2"
+VERSION = "1.0.3"
 RUNTIME_VERSION = "1.0"  # Python/PyTorch environment; 1.0.x releases share it, so updates skip the large download.
 NOISE_ATLAS = Path("nuke") / "resources" / "aeatmos_noise_atlas.exr"
+CURRENT_TORCH = "2.15"
+LEGACY_TORCH = "2.7.1"
+LEGACY_TORCH_BACKEND = "cu126"
+LEGACY_GPU_EXIT = 3
+DEVICE_PROBE = """
+import sys
+import numpy, OpenEXR, torch
+if torch.cuda.is_available():
+    name = torch.cuda.get_device_name(0)
+    major, minor = torch.cuda.get_device_capability(0)
+    try:
+        (torch.ones(3, device="cuda") + 1).sum().item()
+    except RuntimeError:
+        print(f"device: cuda not usable, {name} (compute capability {major}.{minor}), torch {torch.__version__}")
+        sys.exit(3)
+    print(f"device: cuda, {name} (compute capability {major}.{minor}), torch {torch.__version__}")
+elif torch.backends.mps.is_available():
+    print("device: mps")
+else:
+    print("device: cpu")
+"""
 PACKAGE_ROOT = Path(__file__).resolve().parent.parent
 SOURCE = PACKAGE_ROOT / "Atmos"
 SUITE_NAME = "Aitor_Echeveste"
@@ -102,6 +123,27 @@ def gpu_note() -> str:
     return "No NVIDIA driver was found. The simulation will run on the CPU and will be much slower."
 
 
+def probe_runtime(python: Path, environment: dict[str, str], log) -> int:
+    log("Checking the simulation device...")
+    flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    result = subprocess.run([str(python), "-I", "-W", "ignore", "-c", DEVICE_PROBE], env=environment,
+                            capture_output=True, text=True, errors="replace", creationflags=flags)
+    for line in (result.stdout + result.stderr).splitlines():
+        log(line.rstrip())
+    if result.returncode not in (0, LEGACY_GPU_EXIT):
+        raise RuntimeError(f"Step failed ({result.returncode}): device check")
+    return result.returncode
+
+
+def install_legacy_torch(uv_command: list[str], python: Path, environment: dict[str, str], log) -> None:
+    log(f"This NVIDIA GPU is too old for PyTorch {CURRENT_TORCH} (it needs compute capability 7.5 or newer). "
+        f"Installing PyTorch {LEGACY_TORCH} with CUDA 12.6, which supports Maxwell, Pascal and Volta GPUs...")
+    run_step(uv_command + ["pip", "install", "--python", str(python), f"torch=={LEGACY_TORCH}",
+                           "--torch-backend", LEGACY_TORCH_BACKEND], environment, log)
+    if probe_runtime(python, environment, log) == LEGACY_GPU_EXIT:
+        log("The GPU still cannot run PyTorch. aeAtmos will simulate on the CPU, which is much slower.")
+
+
 def run_step(command: list[str], environment: dict[str, str], log) -> None:
     log("$ " + " ".join(command))
     flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
@@ -144,9 +186,8 @@ def install(layout: Layout, runtime: Path, uv: Path, python_cache: Path | None, 
     run_step(uv_command + ["sync", "--project", str(SOURCE), "--python", str(base_python), "--no-python-downloads",
                            "--locked", "--no-dev", "--no-install-project"], environment, log)
     python = venv_python(runtime)
-    probe = ("import numpy, OpenEXR, torch; "
-             "print('device:', 'cuda' if torch.cuda.is_available() else 'mps' if torch.backends.mps.is_available() else 'cpu')")
-    run_step([str(python), "-I", "-c", probe], environment, log)
+    if probe_runtime(python, environment, log) == LEGACY_GPU_EXIT:
+        install_legacy_torch(uv_command, python, environment, log)
     if not (SOURCE / NOISE_ATLAS).is_file():
         log("Generating the render noise atlas (one time, under a minute)...")
         run_step([str(python), "-I", str(SOURCE / "run_simulator.py"), "noise-atlas", "--out", str(SOURCE / NOISE_ATLAS)],

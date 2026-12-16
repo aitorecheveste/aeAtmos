@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.0.3 — December 2026
+
+Support for older NVIDIA GPUs, reported by a user with a Quadro M4000 (Windows).
+
+- **Older NVIDIA GPUs work.** PyTorch 2.15 with CUDA 13.2 only runs on Turing (compute capability 7.5) and newer, so
+  Maxwell, Pascal and Volta cards failed with "no kernel image is available" and "Solver exited with code 1". The
+  installer now runs a small operation on the GPU and, on those cards, installs PyTorch 2.7.1 with CUDA 12.6.
+- **Real GPU check before simulating.** `torch.cuda.is_available()` returned True even when PyTorch had no kernels
+  for the card. The simulator now runs a tiny operation on the GPU first; if it fails it simulates on the CPU and
+  Nuke says why, instead of failing.
+- **Clear error in Nuke** when the GPU is not supported, with what to do.
+- GPU requirements and a compatibility table in `docs/INSTALL.md` and the README.
+
 ## 1.0.2 — December 2026
 
 - **Render mode without `--gpu` no longer hangs.** `Nuke -x script.nk` (or a `-t` script that opens a script) with

@@ -1,4 +1,4 @@
-# aeAtmos 1.0.2 installer
+# aeAtmos 1.0.3 installer
 
 Extract the entire archive and open the installer for your system:
 
@@ -16,6 +16,14 @@ An internet connection is needed for the first installation.
 The installer sets up a private Python 3.11 environment with PyTorch, NumPy and OpenEXR. It does not change your system Python. aeAtmos 1.0 does not download model weights. Simulation caches have their own location in **Setup → Cache**.
 
 The simulation runs on the GPU: Metal on Apple Silicon, CUDA on Windows and Linux with an NVIDIA card and an up-to-date driver. Without an NVIDIA GPU it runs on the CPU, much more slowly.
+
+| NVIDIA GPU | Compute capability | PyTorch installed |
+|---|---|---|
+| Turing, Ampere, Ada, Hopper, Blackwell (RTX 20 and newer, Quadro RTX, RTX A/Ada) | 7.5 or newer | 2.15 with CUDA 13.2 |
+| Maxwell, Pascal, Volta (GTX 900/1000, Quadro M/P, Titan V) | 5.0 to 7.0 | 2.7.1 with CUDA 12.6 |
+| Kepler and older | below 5.0 | none: the simulation runs on the CPU |
+
+The installer runs a small operation on the GPU to choose the build. If you change graphics card, or PyTorch was replaced by hand, run the installer again: it repairs the environment without downloading Python again. If the simulation ever has to fall back to the CPU, aeAtmos tells you in Nuke and the log says why.
 
 For scripted installations, run the launcher with `--yes --nuke-dir "/path/to/.nuke"` and, optionally, `--data-dir "/path/to/dependencies"` and `--python "/path/to/python3.11"`. The installer creates an isolated environment even when a base interpreter is supplied. It exits with a non-zero code if anything fails.
 

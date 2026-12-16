@@ -4,7 +4,7 @@
 
 aeAtmos simulates low-lying fog, dry ice, haze and smoke for your shot and renders it inside Nuke. The fog follows the floor, pours down steps, flows around your geometry and opens up when something walks through it.
 
-Version 1.0.2 · by Aitor Echeveste
+Version 1.0.3 · by Aitor Echeveste
 
 ---
 
@@ -38,12 +38,12 @@ Ten starting points, each with physically meaningful controls:
 
 - **Nuke 15 or 16** with BlinkScript. Tested with Nuke 15.1 (macOS) and Nuke 16.0 (Windows). In terminal or render mode start Nuke with `--gpu`.
 - **Mac** with Apple Silicon, **Windows** x64 or **Linux** x64/ARM64. Linux, Nuke 16 on macOS and Nuke 15 on Windows have not been tested yet.
-- **GPU:** Metal on Apple Silicon; CUDA on Windows and Linux with an NVIDIA card and an up-to-date driver. Without an NVIDIA GPU the simulation runs on the CPU, much more slowly.
+- **GPU:** Metal on Apple Silicon; CUDA on Windows and Linux with an NVIDIA card and an up-to-date driver. Turing (RTX 20, Quadro RTX) or newer gets PyTorch 2.15 with CUDA 13.2. Older cards (Maxwell, Pascal, Volta: GTX 900/1000, Quadro M/P, Titan V) are detected by the installer, which installs PyTorch 2.7.1 with CUDA 12.6 instead. Kepler and older, or no NVIDIA GPU: the simulation runs on the CPU, much more slowly. 8 GB of VRAM or more is recommended.
 - An internet connection for the first installation (the installer downloads Python 3.11, PyTorch, NumPy and OpenEXR into a private environment). Several GB of disk space for that environment.
 
 ## Installation
 
-1. Download **`aeAtmos-1.0.2.zip`** from the [Releases](../../releases) page and extract the whole archive.
+1. Download **`aeAtmos-1.0.3.zip`** from the [Releases](../../releases) page and extract the whole archive.
 2. Open the installer for your system:
    - Mac: `Install aeAtmos (Mac).command`
    - Windows: `Install aeAtmos (Windows).bat`
