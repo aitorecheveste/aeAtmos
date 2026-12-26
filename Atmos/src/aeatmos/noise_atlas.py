@@ -15,25 +15,24 @@ def _tileable_perlin(size: int, period: int, generator: torch.Generator) -> torc
     gradients = torch.randn(period, period, period, 3, generator=generator)
     gradients = gradients / gradients.norm(dim=-1, keepdim=True)
     coordinates = (torch.arange(size, dtype=torch.float32) + 0.5) * period / size
-    grid_z, grid_y, grid_x = torch.meshgrid(coordinates, coordinates, coordinates, indexing="ij")
-    cell = torch.stack([grid_x.floor(), grid_y.floor(), grid_z.floor()], dim=-1).long()
-    local = torch.stack([grid_x, grid_y, grid_z], dim=-1) - cell
+    # All three axes use the same positions. Resolve the two neighbours on
+    # one axis once, rather than wrapping three indices at every voxel.
+    cell = coordinates.floor().long()
+    indices = (cell % period, (cell + 1) % period)
+    local = coordinates - cell
+    offsets = (local, local - 1.0)
     fade = local * local * local * (local * (local * 6.0 - 15.0) + 10.0)
+    weights = (1.0 - fade, fade)
 
     result = torch.zeros(size, size, size)
-    for corner_x in (0, 1):
-        for corner_y in (0, 1):
-            for corner_z in (0, 1):
-                offset = torch.tensor([corner_x, corner_y, corner_z])
-                corner = (cell + offset) % period
-                gradient = gradients[corner[..., 2], corner[..., 1], corner[..., 0]]
-                dot = (gradient * (local - offset)).sum(dim=-1)
-                weight = (
-                    (fade[..., 0] if corner_x else 1 - fade[..., 0])
-                    * (fade[..., 1] if corner_y else 1 - fade[..., 1])
-                    * (fade[..., 2] if corner_z else 1 - fade[..., 2])
-                )
-                result += weight * dot
+    for x in (0, 1):
+        for y in (0, 1):
+            weight_xy = weights[x] * weights[y][:, None]
+            for z in (0, 1):
+                gradient = gradients.index_select(0, indices[z]).index_select(1, indices[y]).index_select(2, indices[x])
+                dot = (gradient[..., 0] * offsets[x] + gradient[..., 1] * offsets[y][:, None]
+                       + gradient[..., 2] * offsets[z][:, None, None])
+                result += (weight_xy * weights[z][:, None, None]) * dot
     return result
 
 

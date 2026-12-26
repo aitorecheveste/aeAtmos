@@ -25,7 +25,7 @@ from aeatmos import artist_settings, cache  # noqa: E402
 import plugplay_nuke  # noqa: E402
 
 DISPLAY_NAME = "aeAtmos"
-DISPLAY_VERSION = "1.0.3"
+DISPLAY_VERSION = "1.0.4-beta"
 AUTHOR = "Aitor Echeveste"
 COPYRIGHT = f"{AUTHOR} © 2026"
 NO_VERSIONS = "(no versions)"

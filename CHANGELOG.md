@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.0.4-beta · December 2026
+
+The simulator spends less time solving pressure, sampling velocities and calculating density limits. Nuke controls, presets, render kernels and the EXR cache format are unchanged.
+
+On an Apple M6, the same 240-frame moving-obstacle scene at 2.5 cm took 64.0 seconds on the GPU with Metal, down from 79.1 seconds. On the CPU it took 103.9 seconds, down from 206.8 seconds. These are medians of five runs per version, including simulation and cache writes. Nuke render time is excluded.
+
+At 1.25 cm on the same Mac GPU, all 720 EXR files matched 1.0.3 byte for byte.
+
+In terminal tests on macOS, Nuke 15.1v10 and 17.1v3 both opened the 1.0.3 showcase with all ten aeAtmos nodes. In each version of Nuke, rendering the test frame from a 1.0.3 cache and a beta cache produced identical PNGs. Windows, CUDA and Linux still need testing with this beta.
+
 ## 1.0.3 — December 2026
 
 Support for older NVIDIA GPUs, reported by a user with a Quadro M4000 (Windows).

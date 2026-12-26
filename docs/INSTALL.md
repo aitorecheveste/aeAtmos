@@ -1,4 +1,6 @@
-# aeAtmos 1.0.3 installer
+# aeAtmos 1.0.4-beta installer
+
+This is a test build. For production, use [aeAtmos 1.0.3](https://github.com/aitorecheveste/aeAtmos/releases/tag/v1.0.3). This beta has been tested on Apple Silicon. Windows, CUDA and Linux still need testing with this build.
 
 Extract the entire archive and open the installer for your system:
 
@@ -29,7 +31,9 @@ For scripted installations, run the launcher with `--yes --nuke-dir "/path/to/.n
 
 ## Updating
 
-Run the new version's installer over the old one. 1.0.x versions share the Python environment, so PyTorch is not downloaded again.
+Close Nuke before you update. Run the new installer over the old version, choose the same folders and restart Nuke. This replaces the installed aeAtmos plug-in. Versions in the 1.0.x series share the Python environment. Older NVIDIA cards may need to download the compatible PyTorch build again.
+
+To go back, close Nuke and run the [1.0.3 installer](https://github.com/aitorecheveste/aeAtmos/releases/download/v1.0.3/aeAtmos-1.0.3.zip) using the same folders. Keep your existing caches.
 
 ## Uninstalling
 

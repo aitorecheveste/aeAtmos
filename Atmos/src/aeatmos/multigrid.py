@@ -43,11 +43,13 @@ class PoissonLevel:
         return cls(fluid, face_x, face_y, face_z, count, inverse_diagonal)
 
     def apply(self, pressure: torch.Tensor) -> torch.Tensor:
-        padded = torch.nn.functional.pad(pressure, (1, 1, 1, 1, 1, 1))
+        # At a fluid centre a shared face is open iff the neighbour is fluid.
+        # The outer pressure is zero, including above an open top (still in count).
+        padded = torch.nn.functional.pad(pressure * self.fluid, (1, 1, 1, 1, 1, 1))
         neighbours = (
-            padded[1:-1, 1:-1, :-2] * self.face_x[:, :, :-1] + padded[1:-1, 1:-1, 2:] * self.face_x[:, :, 1:]
-            + padded[:-2, 1:-1, 1:-1] * self.face_y[:-1] + padded[2:, 1:-1, 1:-1] * self.face_y[1:]
-            + padded[1:-1, :-2, 1:-1] * self.face_z[:, :-1] + padded[1:-1, 2:, 1:-1] * self.face_z[:, 1:]
+            padded[1:-1, 1:-1, :-2] + padded[1:-1, 1:-1, 2:]
+            + padded[:-2, 1:-1, 1:-1] + padded[2:, 1:-1, 1:-1]
+            + padded[1:-1, :-2, 1:-1] + padded[1:-1, 2:, 1:-1]
         )
         return torch.where(self.fluid, self.count * pressure - neighbours, torch.zeros_like(pressure))
 

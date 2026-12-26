@@ -28,10 +28,20 @@ def sample_trilinear(field: torch.Tensor, index_y: torch.Tensor, index_z: torch.
         lows.append(low)
     weight_y, weight_z, weight_x = clamped
     y0, z0, x0 = lows
-    y1 = (y0 + 1).clamp(max=size_y - 1)
-    z1 = (z0 + 1).clamp(max=size_z - 1)
-    x1 = (x0 + 1).clamp(max=size_x - 1)
-    corners = [field[a, b, c] for a in (y0, y1) for b in (z0, z1) for c in (x0, x1)]
+    if field.device.type == "cpu" and all((index >= 0).all() for index in lows):
+        # The eight corner offsets are constant, even at clamped positions.
+        # A singleton axis must sample its only voxel at both ends.
+        flat = field.reshape(-1)
+        origin = (y0 * size_z + z0) * size_x + x0
+        dy = size_x * size_z if size_y > 1 else 0
+        dz = size_x if size_z > 1 else 0
+        dx = 1 if size_x > 1 else 0
+        corners = [flat[origin + offset] for offset in (0, dx, dz, dz + dx, dy, dy + dx, dy + dz, dy + dz + dx)]
+    else:
+        y1 = (y0 + 1).clamp(max=size_y - 1)
+        z1 = (z0 + 1).clamp(max=size_z - 1)
+        x1 = (x0 + 1).clamp(max=size_x - 1)
+        corners = [field[a, b, c] for a in (y0, y1) for b in (z0, z1) for c in (x0, x1)]
     c000, c001, c010, c011, c100, c101, c110, c111 = corners
     lerp_x00 = c000 + (c001 - c000) * weight_x
     lerp_x01 = c010 + (c011 - c010) * weight_x
@@ -44,6 +54,20 @@ def sample_trilinear(field: torch.Tensor, index_y: torch.Tensor, index_z: torch.
         return value, None, None
     stacked = torch.stack(corners)
     return value, stacked.amin(dim=0), stacked.amax(dim=0)
+
+
+def _sample_grid(field: torch.Tensor, y: torch.Tensor, z: torch.Tensor, x: torch.Tensor) -> torch.Tensor:
+    """Trilinear sampling at a Cartesian product of coordinates, in X, Z, Y order."""
+    for axis, coordinate in ((2, x), (1, z), (0, y)):
+        size = field.shape[axis]
+        value = coordinate.clamp(0, size - 1)
+        low = value.floor().long().clamp(max=max(size - 2, 0))
+        left = field.index_select(axis, low)
+        right = field.index_select(axis, (low + 1).clamp(max=size - 1))
+        shape = [1, 1, 1]
+        shape[axis] = -1
+        field = left + (right - left) * (value - low).view(shape)
+    return field
 
 
 @dataclass
@@ -240,6 +264,13 @@ class SlabSolver:
                          zeros(ny, nz, nx), coldness=zeros(ny, nz, nx) if self.slab.thermal else None)
 
     def _velocity_at(self, state: SlabState, x: torch.Tensor, y: torch.Tensor, z: torch.Tensor):
+        # Expanded meshgrid coordinates each vary along a single axis.
+        if (x.ndim == 3 and x.shape == y.shape == z.shape and all(x.shape)
+                and x.stride()[:2] == y.stride()[1:] == z.stride()[::2] == (0, 0)):
+            xx, yy, zz = x[0, 0, :], y[:, 0, 0], z[0, :, 0]
+            return (_sample_grid(state.velocity_x, yy - 0.5, zz - 0.5, xx),
+                    _sample_grid(state.velocity_y, yy, zz - 0.5, xx - 0.5),
+                    _sample_grid(state.velocity_z, yy - 0.5, zz, xx - 0.5))
         velocity_x = sample_trilinear(state.velocity_x, y - 0.5, z - 0.5, x, bounds=False)[0]
         velocity_y = sample_trilinear(state.velocity_y, y, z - 0.5, x - 0.5, bounds=False)[0]
         velocity_z = sample_trilinear(state.velocity_z, y - 0.5, z, x - 0.5, bounds=False)[0]

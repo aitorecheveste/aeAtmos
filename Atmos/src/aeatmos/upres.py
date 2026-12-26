@@ -30,6 +30,24 @@ def _downsample(volume: torch.Tensor, factor: int) -> torch.Tensor:
     return functional.avg_pool3d(volume[None, None], factor)[0, 0]
 
 
+def _neighbourhood_bounds(field: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+    if field.device.type != "cpu":
+        high = functional.max_pool3d(field[None, None], 3, stride=1, padding=1)
+        low = -functional.max_pool3d(-field[None, None], 3, stride=1, padding=1)
+        return low[0, 0], high[0, 0]
+
+    # A 3x3x3 min or max separates into three 1D passes. Use the same
+    # out-of-volume sentinel as max_pool3d for both extrema.
+    low = functional.pad(field, (1, 1, 1, 1, 1, 1), value=math.inf)
+    high = functional.pad(field, (1, 1, 1, 1, 1, 1), value=-math.inf)
+    for axis, length in enumerate(field.shape):
+        a, b, c = (low.narrow(axis, offset, length) for offset in range(3))
+        low = torch.minimum(torch.minimum(a, b), c)
+        a, b, c = (high.narrow(axis, offset, length) for offset in range(3))
+        high = torch.maximum(torch.maximum(a, b), c)
+    return low, high
+
+
 class DensityUpres:
     def __init__(self, solver: SlabSolver, factor: int, height: float, turbulence: float, scale: float,
                  speed: float = 0.3, seed: int = 0) -> None:
@@ -121,10 +139,9 @@ class DensityUpres:
             field = self.density
             forward = self._sample(field, centre_y - shift_y, centre_z - shift_z, centre_x - shift_x)[0]
             returned = self._sample(forward, centre_y + shift_y, centre_z + shift_z, centre_x + shift_x)[0]
-            neighbourhood = functional.max_pool3d(field[None, None], 3, stride=1, padding=1)
-            low = -functional.max_pool3d(-field[None, None], 3, stride=1, padding=1)
-            high = self._sample(neighbourhood[0, 0], centre_y - shift_y, centre_z - shift_z, centre_x - shift_x)[0]
-            low = self._sample(low[0, 0], centre_y - shift_y, centre_z - shift_z, centre_x - shift_x)[0]
+            low, high = _neighbourhood_bounds(field)
+            high = self._sample(high, centre_y - shift_y, centre_z - shift_z, centre_x - shift_x)[0]
+            low = self._sample(low, centre_y - shift_y, centre_z - shift_z, centre_x - shift_x)[0]
             advected = torch.minimum(torch.maximum(forward + 0.5 * (field - returned), low), high)
             detail = advected - _upsample(_downsample(advected, self.factor), self.factor)
             guided = coarse_density + detail * presence
